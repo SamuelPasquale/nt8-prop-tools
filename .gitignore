@@ -1,0 +1,15 @@
+bin/
+obj/
+__pycache__/
+*.pyc
+.vs/
+*.user
+# runtime files of the watchdog and the logger: never commit your own
+watchdog.config.json
+watchdog.state.json
+watchdog.log
+ARMED_FLATTEN
+PAUSE_REENABLE
+*_execlog.csv
+!exec-logger/examples/fills/*_execlog.csv
+propguard_settings.txt

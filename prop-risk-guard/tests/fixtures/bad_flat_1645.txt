@@ -1,0 +1,52 @@
+# Prop Risk Guard runtime settings file, format propguard-settings-1.
+# Copy to Documents\NinjaTrader 8\PropGuard\propguard_settings.txt and set UseSettingsFile = true on each strategy.
+# It can only make a strategy MORE careful than its NinjaTrader screen settings, never less. Rules: change version (+1)
+# and edited_at on every edit, keep the end line, save. Any mistake: every guarded strategy takes no new entries and one
+# Alert names the line; open trades keep their own exits. See the README section "Settings file".
+format = propguard-settings-1
+version = 1
+edited_by = you
+edited_at = 2026-01-05 18:00 ET
+note = example for the simulation account Sim101
+
+[all]
+pause_all = no                    # yes = no new entries on any guarded strategy (open trades keep their own exits)
+calendar_guard = off              # on = no entries on a CME/NYSE half day or holiday trading day (off = the file adds nothing)
+extra_closed_days =               # add only, for example 2026-12-31, 2027-01-02
+extra_half_days =                 # add only, with the early close in ET, for example 2026-12-24 13:00
+# expected_contract: optional check. A strategy on another contract takes no new entries (one Alert names both).
+# Use the contract NinjaTrader shows, for example MNQ MAR27 or MNQ 03-27 (both forms are accepted).
+expected_contract MNQ = MNQ MAR27
+expected_contract MGC = MGC FEB27
+# roll reminder, information only (nothing is blocked): an Alert roll_alert_days before each roll_date.
+# Fill in the exchange's roll date yourself. Remove the # to use the lines.
+# roll_alert_days = 5
+# roll_date MNQ = YYYY-MM-DD
+
+[account Sim101]
+firm_profile = sim
+stage = evaluation                # evaluation, funded or after_payout: picks the size column below
+daily_loss_stop = 1000            # dollars, account realized + unrealized P&L; HARD: flatten and stop every guarded strategy until the next session
+soft_stop = 0                     # 0 = off; else no new entries below this account day P&L
+soft_stop_spares_traded = no
+portfolio_loss_cap = 0            # 0 = off
+flat_by = 1645                     # firm flat time HH:MM:SS ET, for example 16:45:00, or off
+session_start = 18:00:00
+max_minis = 0                     # 0 = no limit; a prop firm's maximum, for example 10
+max_micros = 0                    # 0 = no limit, for example 100
+hedge_guard = on                  # must be on
+# hedge_family_add IDX = RTY, YM  # optional: more roots that count as the index family (add only)
+
+[strategy GuardedSmaCross]
+pause = no
+size evaluation = 1
+size funded = 1
+size after_payout = 1
+
+[strategy PropGuardDrill]
+pause = no
+size evaluation = 1
+size funded = 1
+size after_payout = 1
+
+end = propguard-settings-1
