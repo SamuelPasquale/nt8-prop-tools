@@ -1,0 +1,26 @@
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Private-material scan
+        run: python3 scripts/scan_private.py
+      - name: Prop Risk Guard
+        run: bash prop-risk-guard/tests/run.sh
+      - name: Exec Logger and Drift Report
+        run: bash exec-logger/tests/run.sh
+      - name: Naked-Position Watchdog
+        shell: pwsh
+        run: ./naked-position-watchdog/tests/Test-Watchdog.ps1

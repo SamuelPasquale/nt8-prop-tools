@@ -1,0 +1,37 @@
+bad_abc|line 29: daily_loss_stop = 'abc' is not valid (dollars from 100 to 100000, digits only, at most 2 decimals)
+bad_account_name|line 26: account name 'My Account!' is not valid
+bad_contract_root|line 20: expected_contract MGC = 'GC FEB27' is not valid (a contract of MGC, for example MGC 03-27)
+bad_dup_key|line 29: 'stage' appears twice in this section
+bad_dup_section|line 52: section [strategy PropGuardDrill] appears twice
+bad_edited_at|line 9: edited_at = '05/01/2026 6pm' is not valid (YYYY-MM-DD HH:MM ET)
+bad_empty|line 1: the file is empty
+bad_end_value|line 52: the end line must be 'end = propguard-settings-1'
+bad_family_move|line 38: hedge_family_add MET = 'MNQ' is not valid (MNQ is in family IDX in code; a file can only add, never move)
+bad_flat_1645|line 33: flat_by = '1645' is not valid (HH:MM:SS with colons, for example 16:45:00)
+bad_format|line 6: format = 'propguard-settings-2' is not valid (propguard-settings-1)
+bad_half_day|line 16: extra_half_days = '2026-12-24' is not valid (dates with the early close time in ET, for example 2026-12-24 13:00)
+bad_header_bracket|line 12: a section header must end with ]
+bad_hedge_off|line 37: hedge_guard = 'off' is not valid (on; the file cannot turn the hedge guard off)
+bad_loss_comma|line 29: daily_loss_stop = '1,000' is not valid (dollars from 100 to 100000, digits only, at most 2 decimals)
+bad_loss_low|line 29: daily_loss_stop = '50' is not valid (dollars from 100 to 100000, digits only, at most 2 decimals)
+bad_missing_header|line 11: 'edited_by' is missing in the header (before the first section)
+bad_missing_required|line 40: 'max_micros' is missing in [account Sim101]
+bad_no_all|line 13: unknown key 'pause_all' in the header
+bad_no_end|line 52: no end line 'end = propguard-settings-1' (the file may be cut short or still being saved)
+bad_no_equals|line 13: expected 'key = value'
+bad_roll_no_days|line 24: roll_date needs roll_alert_days (1 to 30) in [all]
+bad_session_before_flat|line 40: in [account Sim101] session_start must be later than flat_by
+bad_session_noon|line 34: session_start = '11:00:00' is not valid (12:00:00 to 23:59:59)
+bad_set_me|line 29: daily_loss_stop = 'SET_ME' is not valid (dollars from 100 to 100000, digits only, at most 2 decimals)
+bad_size_11|line 43: size funded = '11' is not valid (a whole number from 0 to 10)
+bad_stage|line 28: stage = 'eval' is not valid (evaluation, funded or after_payout)
+bad_stale_low|line 48: stale_data_seconds = '2' is not valid (a whole number from 5 to 3600)
+bad_strategy_name|line 46: strategy name '2Fast-Strategy' is not valid (use the strategy's class name, for example GuardedSmaCross)
+bad_text_after_end|line 53: text after the end line (line 52)
+bad_truncated|line 47: expected 'key = value'
+bad_unknown_key|line 14: unknown key 'news_blackout' in [all]
+bad_version_zero|line 7: version = '0' is not valid (a whole number from 1, raised by 1 on every edit)
+ok_crlf_bom|OK
+ok_example|OK
+ok_missing_strategy_section|OK
+ok_prop_profile|OK

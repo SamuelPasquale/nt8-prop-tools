@@ -1,0 +1,19 @@
+Instrument,Action,Quantity,Price,Time,ID,Order ID,E/X,Name,Commission,Account display name,Strategy,Logger session
+MNQ MAR26,SellShort,1,20975.00,2026-02-02 10:00:01.250,e1a,o1a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,BuyToCover,1,20930.00,2026-02-02 11:30:02.100,e1b,o1b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,20990.25,2026-02-03 10:00:01.250,e2a,o2a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,20970.00,2026-02-03 11:30:02.100,e2b,o2b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,21030.00,2026-02-04 10:00:01.250,e3a,o3a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,21075.00,2026-02-04 11:30:02.100,e3b,o3b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,21180.25,2026-02-06 10:00:01.250,e4a,o4a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,21160.00,2026-02-06 11:30:02.100,e4b,o4b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,SellShort,1,21120.00,2026-02-09 10:00:01.250,e5a,o5a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,BuyToCover,1,21140.00,2026-02-09 11:30:02.100,e5b,o5b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,SellShort,1,21160.00,2026-02-10 10:00:01.250,e6a,o6a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,BuyToCover,1,21180.25,2026-02-10 11:30:02.100,e6b,o6b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,21100.25,2026-02-11 10:00:01.250,e7a,o7a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,21080.00,2026-02-11 11:30:02.100,e7b,o7b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,21175.25,2026-02-12 10:00:01.250,e8a,o8a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,21154.25,2026-02-12 11:30:02.100,e8b,o8b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Buy,1,21100.00,2026-02-11 14:05:00.000,e99a,o99a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
+MNQ MAR26,Sell,1,21090.00,2026-02-11 14:40:00.000,e99b,o99b,Exit,Stop loss,0.35,Sim101,GuardedSmaCross,S1

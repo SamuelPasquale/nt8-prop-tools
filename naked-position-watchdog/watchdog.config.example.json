@@ -1,0 +1,14 @@
+{
+  "account": "Sim101",
+  "strategies": ["GuardedSmaCross"],
+  "connectionName": "",
+  "alertUrl": "",
+  "nakedAlertSeconds": 60,
+  "nakedFlattenSeconds": 120,
+  "onNaked": "alert",
+  "onSessionEnd": "alert",
+  "reenableWhenFlat": false,
+  "reenableAfterSeconds": 180,
+  "timeZone": "Eastern Standard Time",
+  "watchWindow": { "startDay": "Sunday", "startHour": 18, "endDay": "Friday", "endHour": 17 }
+}
