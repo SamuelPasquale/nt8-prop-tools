@@ -26,12 +26,15 @@ none of these across strategies. These tools do.
 | Exec Logger | 16 writer checks (crash safety, de-duplication, file rollover) against a stub | pass in CI |
 | Drift Report | 5 unit tests on synthetic fills | pass in CI |
 | Watchdog | 21 scenario checks against a fake bridge folder | pass in CI |
+| All C# files | Built once by hand against the assemblies of a NinjaTrader 8.1.9.1 installation, with the compiler settings of NinjaTrader's own project file (2026-12-28) | 0 errors, 0 warnings |
 
-**Read this before you rely on any of it.** The C# in this repository is type-checked and tested against a small stub of
-the NinjaTrader API (`tests/NtStub.cs`), not compiled by NinjaTrader in CI, because NinjaTrader cannot run there. The
-guard logic comes from code that has run on a NinjaTrader 8 simulation account, but this packaged version has been
-renamed and generalised since. Compile it in your own NinjaTrader, run the drill in each README on a simulation account,
-and only then put it near an account you care about.
+**Read this before you rely on any of it.** The C# in this repository is type-checked and tested in CI against a small
+stub of the NinjaTrader API (`tests/NtStub.cs`), because NinjaTrader cannot run there. It has also been built once
+against the real NinjaTrader 8.1.9.1 assemblies, outside the application, with no errors or warnings. That shows the
+code matches the real API. It does not show how it behaves at run time: this packaged version has not yet been loaded
+in NinjaTrader or run through its drills on a simulation account. The guard logic comes from code that has run on a
+NinjaTrader 8 simulation account, but it has been renamed and generalised since. Compile it in your own NinjaTrader, run
+the drill in each README on a simulation account, and only then put it near an account you care about.
 
 ## Requirements
 
