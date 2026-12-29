@@ -1,61 +1,59 @@
 # Prop Risk Guard
 
-A base class for NinjaTrader 8 strategies. Derive your strategy from `PropGuardStrategy` instead of `Strategy`, add five
-calls, and every guarded strategy on the account shares one set of account-level limits.
+A base class for NinjaTrader 8 strategies that applies one shared set of account-level limits to every strategy on the account. Integration requires
+deriving the strategy from `PropGuardStrategy` instead of `Strategy` and adding five calls.
 
 ## The problem
 
-NinjaTrader runs each strategy in isolation. A prop firm judges the account as a whole. The gap between the two is where
-evaluations are lost:
+NinjaTrader runs each strategy separately, while a prop firm evaluates the account as a whole. Strategies that each work as designed can still
+break the firm's rules together:
 
-- Strategy A is long MNQ, strategy B sells ES. Many firms treat that as hedging and close the account.
-- Each strategy is within its own size, but together they exceed the firm's contract limit.
-- One strategy has a bad morning; the others keep trading until the account passes the daily loss limit.
-- A strategy holds a position past the firm's required flat time, or opens one on a half-day session with an early close.
-- The data feed stalls and a strategy acts on a bar that is minutes old.
+- Strategy A is long MNQ while strategy B sells ES. Many firms treat this as hedging and close the account.
+- Each strategy is within its own size, but the combined position exceeds the firm's contract limit.
+- One strategy has a large loss, and the others continue trading until the account exceeds the daily loss limit.
+- A strategy holds a position past the firm's required flat time, or opens one on a half day with an early close.
+- The data feed stalls, and a strategy acts on a bar that is several minutes old.
 
-Prop Risk Guard keeps shared, in-process state for all guarded strategy instances on an account and checks each of these
-before an entry is sent.
+Prop Risk Guard shares information between all guarded strategies on an account and checks for each of these conditions before an entry is sent.
 
 ## What it does
 
-| Protection | Setting | Behaviour |
+| Protection | Setting | Behavior |
 |---|---|---|
-| Daily loss stop | `DailyLossStop` | Account-wide, on realized plus unrealized P&L. When reached, every guarded instance on the account cancels its entries, flattens (retrying until flat) and takes no entries until the next session. The smallest value on any instance applies to all. |
-| Hedge guard | `HedgeGuard` | An entry opposite to an open position in the same product family (NQ/MNQ/ES/MES, GC/MGC) is skipped. A resting entry that becomes opposite is cancelled. First entry wins. |
-| Max contracts | `MaxMinis`, `MaxMicros` | Account-wide cap on open plus working contracts, counted in micro-equivalents (1 mini = 10 micros), with reservations so two strategies cannot both take the last slot. |
-| Flat-by time | `HardFlatTimeEt`, `FirmFlatTimeEt` | Flat, and no entries until the next session. `FirmFlatTimeEt` is account-wide: the earliest value on any instance applies to all. |
-| Soft stops | `SoftStopDollars`, `PortfolioLossCap` | No new entries below an account day P&L. Open trades run to their own exits. |
-| Account whitelist | `AllowedAccounts` | Realtime entries only on the accounts you list. Default `Sim101`. |
-| Calendar guard | `CalendarGuard` | No entries on a CME/NYSE half day or holiday trading day, and flat 10 minutes before an early close. Calendar embedded for 2024 to 2027. |
-| Stale data | `StaleDataSeconds` | An entry decided on a stale bar is refused, with the reason in an Alert. |
-| Settings file | `UseSettingsFile` | Optional. One text file to pause strategies, set size by account stage and hold the firm's limits. It can only make a strategy more careful than its screen settings. |
+| Daily loss stop | `DailyLossStop` | Applies to the whole account and uses realized plus unrealized P&L. When it is reached, every guarded instance on the account cancels its entries, flattens (retrying until flat), and takes no entries until the next session. The smallest value on any instance is used. |
+| Hedge guard | `HedgeGuard` | An entry opposite to an open position in the same product family (NQ/MNQ/ES/MES, GC/MGC) is skipped, so whichever strategy enters first gets the trade. If a resting entry becomes opposite to a new position, it is cancelled. |
+| Max contracts | `MaxMinis`, `MaxMicros` | Limits the open plus working contracts on the whole account, counted in micro-equivalents (1 mini = 10 micros). Contracts are reserved before each entry, so two strategies cannot both take the last slot. |
+| Flat-by time | `HardFlatTimeEt`, `FirmFlatTimeEt` | Closes the position at that time and takes no entries until the next session. `FirmFlatTimeEt` applies to the whole account, and the earliest value on any instance is used. |
+| Soft stops | `SoftStopDollars`, `PortfolioLossCap` | Stops new entries once the account's P&L for the day falls below this. Open trades are left to their own exits. |
+| Account whitelist | `AllowedAccounts` | Only allows realtime entries on the accounts you list. The default is `Sim101`. |
+| Calendar guard | `CalendarGuard` | Blocks entries on CME/NYSE half days and holiday trading days, and closes positions 10 minutes before an early close. The calendar for 2024 to 2027 is built in. |
+| Stale data | `StaleDataSeconds` | Refuses an entry that is based on a stale bar, and sends an Alert with the reason. |
+| Settings file | `UseSettingsFile` | Optional. One text file to pause strategies, set the size for each account stage and store the firm's limits. It can only make a strategy more restrictive than its screen settings. |
 
-All times are US Eastern. A "session" starts at `SessionStartEt` (default 18:00:00), and every block lasts until the next
-session start.
+All times are US Eastern. A "session" starts at `SessionStartEt` (18:00:00 by default), and every block lasts until the next session starts.
 
-### What it never does
+### What it does not do
 
 - It never sends an entry order.
 - It never adds, removes or moves a stop or a target.
-- Its only order is the market exit `PG_Flat` on a hard block (daily loss stop, flat-by time, early close).
-- It does **not** enforce a trailing drawdown or an end-of-day drawdown. Your firm's own risk system remains the limit
-  that counts; set `DailyLossStop` inside it.
-- It shares state only between strategies in the same NinjaTrader process. It knows nothing about manual trades placed
-  after the check, other platforms, or a second PC.
+- The only order it sends is the market exit `PG_Flat`, on a hard block (daily loss stop, flat-by time or early close).
+- It does **not** enforce a trailing or end-of-day drawdown. Your firm's own risk system still applies, so `DailyLossStop` should be set within that
+  limit.
+- It only shares information between strategies in the same NinjaTrader process. Manual trades placed after the check, other platforms and other PCs
+  are not included.
 
 ## Install
 
 1. Copy `src/PropGuardShared.cs` and `src/PropGuardStrategy.cs` to
    `Documents\NinjaTrader 8\bin\Custom\Strategies\`.
-2. Optional, recommended for the first run: copy `samples/GuardedSmaCross.cs` and `samples/PropGuardDrill.cs` to the same
-   folder.
+2. Optional, recommended for the first run: copy `samples/GuardedSmaCross.cs` and `samples/PropGuardDrill.cs` to the
+   same folder.
 3. In NinjaTrader: **New > NinjaScript Editor**, then press **F5** to compile. The status bar should report no errors.
-4. The guard's settings appear in each strategy's parameter list under the group **Prop Guard**.
+4. The guard's settings are in each strategy's parameter list, under the group **Prop Guard**.
 
-## Wire your own strategy
+## Adding it to your own strategy
 
-`samples/GuardedSmaCross.cs` is a complete example in about 100 lines. The five calls:
+A complete example is in `samples/GuardedSmaCross.cs` (about 100 lines). The five required calls are:
 
 ```csharp
 public class MyStrategy : PropGuardStrategy            // was: Strategy
@@ -89,15 +87,17 @@ public class MyStrategy : PropGuardStrategy            // was: Strategy
 }
 ```
 
-Rules that matter:
+Requirements:
 
-- `PgHedgeOk` must be the **last** gate before the entry call, because it reserves the contract slots.
-- If you override `OnMarketData`, call `base.OnMarketData(e)` first. The once-a-second account checks run from there.
+- `PgHedgeOk` must be the **last** gate before the entry call, because it reserves the
+  contracts.
+- If you override `OnMarketData`, call `base.OnMarketData(e)` first. The once-a-second account checks depend on it.
 - If you submit your own exit orders (unmanaged approach), override `PgCancelAllWorking()` and `PgFlattenPosition()`,
   and never place or move an exit limit while `PgBlockedNow()` is true.
-- Size with `PgSizeMult()` and return the same quantity from `PgNextEntryQty()`, so the contract cap sees the real size.
+- Size with `PgSizeMult()` and return the same quantity from `PgNextEntryQty()`, so that the contract limit uses
+  the actual size.
 
-Check the wiring from the command line. It fails when an entry call is not behind both gates:
+To verify the integration from the command line (fails if any entry call is not behind both checks):
 
 ```bash
 python3 tools/gate_check.py path/to/MyStrategy.cs
@@ -105,20 +105,18 @@ python3 tools/gate_check.py path/to/MyStrategy.cs
 
 ## Set it up for a prop account
 
-Set these on **every** guarded strategy instance on the account (the account-wide values take the strictest one, but an
-instance that sets none contributes nothing):
+Set these on **every** guarded strategy instance on the account. Account-wide settings use the strictest value on any instance:
 
 | Setting | Example | Note |
 |---|---|---|
 | `AllowedAccounts` | `Sim101` | Exactly as NinjaTrader shows the account name. Keep it on a simulation account until the drill passes. |
-| `DailyLossStop` | `1000` | Dollars. Set it inside your firm's daily limit, not at it. |
+| `DailyLossStop` | `1000` | In dollars. Set below your firm's daily limit to allow for slippage. |
 | `FirmFlatTimeEt` | `164500` | HHmmss ET. Use your firm's current rule. |
 | `MaxMinis` / `MaxMicros` | `10` / `100` | Your firm's contract limit. |
 | `HedgeGuard` | `true` | Leave on. |
-| `CalendarGuard` | `true` | Regenerate the calendar yearly (below). |
+| `CalendarGuard` | `true` | Requires a yearly update (see below). |
 
-Prop firm rules differ and change. This tool ships no firm presets on purpose: read your firm's current rule page and
-enter the numbers yourself.
+Presets for specific firms are not included, since rules differ between firms and change often. Enter the values from your firm's current rules.
 
 ## Test drill (five minutes, simulation account)
 
@@ -142,13 +140,13 @@ With `UseSettingsFile = true`, each strategy reads
 
 - It holds the account's limits, the account stage (`evaluation`, `funded`, `after_payout`) and a size per stage for each
   strategy, plus `pause` switches.
-- It can only tighten. A file value looser than the screen value is ignored and reported once
+- It can only tighten limits. A value looser than the screen setting is ignored and reported once
   (`PROPGUARD SETTINGS LOOSER THAN SCREEN`).
-- It fails closed. A missing, truncated or invalid file means no new entries on any strategy that uses it; open trades
-  keep their own exits. One Alert names the line and the reason.
-- Every edit must raise `version` and keep the `end =` line, so a half-saved file is never applied.
+- If the file is missing, incomplete or invalid, strategies that use it take no new entries, and open trades keep their own exits. One Alert
+  states the line and the reason.
+- Every edit must raise `version` and keep the `end =` line, so that a partially saved file is not applied.
 
-Edit it through the helper, which applies the same rules as the strategy and replaces the file in one step:
+Edits should be made with the helper script, which applies the same rules as the strategy and replaces the file in one step:
 
 ```bash
 python3 tools/propguard_settings_edit.py check
@@ -157,13 +155,13 @@ python3 tools/propguard_settings_edit.py publish --draft my_edit.txt --by yourna
 
 ## Alerts
 
-Every message starts with `PROPGUARD` and goes to NinjaTrader's Alerts log and the Output window.
+All messages start with `PROPGUARD` and are sent to NinjaTrader's Alerts log and the Output window.
 
 | Alert | Meaning |
 |---|---|
 | `PROPGUARD BLOCK: <reason>` | Hard block: entries cancelled, position flattened, no entries until the next session. |
 | `PROPGUARD HEDGE GUARD` | An opposite entry in the same product family was skipped or cancelled. |
-| `PROPGUARD HEDGE BREACH` | An opposite position exists anyway (for example a manual trade). Investigate. |
+| `PROPGUARD HEDGE BREACH` | An opposite position exists, for example from a manual trade. Requires review. |
 | `PROPGUARD ENTRY SKIPPED` | A soft limit or the contract cap refused an entry; the reason follows. |
 | `PROPGUARD STALE BAR` / `DATA LAG` | The decision bar or the tick stream is older than allowed. |
 | `PROPGUARD LOSS READING HELD` | A loss reading within 3 seconds of a fill was not latched, because NinjaTrader can count a just-closed position twice for a moment. It is re-read. |
@@ -174,15 +172,15 @@ Every message starts with `PROPGUARD` and goes to NinjaTrader's Alerts log and t
 
 ## Yearly maintenance
 
-The exchange calendar is embedded in `PropGuardStrategy.cs` (`PgCalRows`) and covers 2024 to 2027. To extend it:
+The exchange calendar is built into `PropGuardStrategy.cs` (`PgCalRows`) and covers 2024 to 2027. To add more years, run:
 
 ```bash
 pip install pandas_market_calendars
 python3 tools/gen_calendar.py
 ```
 
-Then paste the rows into `PgCalRows` and recompile. Unscheduled closures are not in any calendar; add them with
-`extra_closed_days` / `extra_half_days` in the settings file.
+Then paste the rows into `PgCalRows` and recompile. Unscheduled closures are not included and
+must be added with `extra_closed_days` / `extra_half_days` in the settings file.
 
 ## Tests
 
@@ -190,17 +188,17 @@ Then paste the rows into `PgCalRows` and recompile. Unscheduled closures are not
 bash tests/run.sh
 ```
 
-Needs a .NET 8 SDK and Python 3. It type-checks `src/` and `samples/` against a stub of the NinjaTrader API
-(`tests/NtStub.cs`) and runs 165 behaviour checks, 50 settings-file checks and 37 checks of the Python helper against the
-same fixture files. This is **not** a NinjaTrader compile: compile in NinjaTrader and run the drill before real use.
+Requires a .NET 8 SDK and Python 3. The tests type-check `src/` and `samples/` against a stub of the NinjaTrader API (`tests/NtStub.cs`), and run
+165 behavior checks, 50 settings-file checks and 37 checks of the Python helper against the same fixture files. This is **not** a NinjaTrader
+compile. Compile it in NinjaTrader and complete the drill before real use.
 
 ## Known limits
 
-- In-process only: one NinjaTrader instance, guarded strategies only.
-- Product families are index (NQ, MNQ, ES, MES) and metals (GC, MGC). Add roots with `hedge_family_add` in the settings
-  file. Other instruments are each their own family.
-- The daily loss reading is NinjaTrader's account realized plus unrealized P&L. It is checked about once a second while
-  ticks arrive, so a fast move can overshoot the limit before the flatten fills.
-- No trailing or end-of-day drawdown model.
+- Limited to one NinjaTrader instance and to strategies that use the guard.
+- Product families are index (NQ, MNQ, ES, MES) and metals (GC, MGC). More can be added with `hedge_family_add` in the settings file. Any other
+  instrument is treated as its own family.
+- The daily loss is based on NinjaTrader's realized plus unrealized P&L for the account and is checked about once a second while ticks arrive. In a
+  fast market the loss can exceed the limit before the flatten fills.
+- Trailing and end-of-day drawdowns are not modeled.
 
-Not trading advice. MIT License, no warranty.
+Released under the MIT License with no warranty. Not trading advice.
