@@ -1,65 +1,67 @@
 # Naked-Position Watchdog
 
-A scheduled PowerShell check that runs **outside** NinjaTrader and watches for the states a strategy cannot protect
-itself from.
+This is a PowerShell script that runs on a schedule **outside** of NinjaTrader. It checks for problems that a strategy can't catch on
+its own, like a position that no longer has a stop.
 
 ## The problem
 
-A strategy's stop order protects its position only while the strategy is alive and the order is working. Three ordinary
-events break that:
+A stop order only protects your position while the strategy is running and the order is working. There are three fairly common ways
+for that to go wrong:
 
-1. **A connection drop.** NinjaTrader can cancel a strategy's working orders or disable the strategy when the connection
-   is lost, while the position stays open at the broker. The position is now "naked": no stop, no owner.
-2. **A strategy that is off.** Someone pressed Flatten (which switches off every strategy on the account), a strategy hit
-   an error, or NinjaTrader restarted and the strategy did not come back. Nothing tells you; the day just has no trades.
-3. **A position left open into the close** because the strategy that would have exited it is no longer running.
+1. **The connection drops.** NinjaTrader can cancel a strategy's working orders or disable the strategy when it loses the connection,
+   while the position stays open at the broker. This is what people call a "naked" position, because it has no stop and there is
+   no strategy managing it.
+2. **The strategy is off.** Someone may have pressed Flatten (which switches off every strategy on the account), the strategy may have
+   hit an error, or NinjaTrader may have restarted without turning it back on. Nothing tells you when this happens, so all you
+   see is a day without trades.
+3. **A position is still open going into the close,** because the strategy that was supposed to exit it is no longer running.
 
-Code inside the strategy cannot fix this, because in each case the strategy is the thing that stopped. The check has to
-live outside.
+You can't fix any of this with code inside of the strategy, because in each case the strategy is the part that stopped working. That
+is why this check runs separately.
 
 ## What it does
 
 | Mode | Schedule | Check |
 |---|---|---|
-| `Watch` | every minute | Each watched strategy is Enabled and in state Realtime on the account. Each open position has a working stop order on its exit side. |
-| `PreOpen` | once before your session | Every watched strategy is running, or one alert listing those that are not. |
-| `SessionEnd` | shortly before the close | A position whose strategy is not running is reported (or closed, when armed). A position whose strategy is running is left to it. |
+| `Watch` | every minute | Checks that each watched strategy is Enabled and in state Realtime on the account, and that each open position has a working stop order on its exit side. |
+| `PreOpen` | once before your session | Checks that every watched strategy is running, and sends one alert that lists the ones that are not. |
+| `SessionEnd` | shortly before the close | Reports any position whose strategy is not running, or closes it if you have armed that. If the strategy is running, the position is left alone. |
 
-It alerts **once per change**. A strategy that is off for an hour is one message when it goes down and one when it is
-back, not sixty.
+It only alerts you **once per change**. If a strategy is off for an hour, you get one message when it goes down and one when it comes
+back, instead of sixty.
 
-### Alert-only by default
+### Alerts and automatic flattening
 
-Out of the box the watchdog sends no order of any kind. It sends a flatten request for one instrument on the one
-configured account only when **both** are true:
+By default the watchdog only sends alerts, and it will not send an order of any kind. It can send a request to flatten one instrument on
+the one account you configured, but only if **both** of these are true:
 
-- `"onNaked": "flatten"` or `"onSessionEnd": "flatten"` is set in the config, **and**
-- a file named `ARMED_FLATTEN` exists next to the config.
+- `"onNaked": "flatten"` or `"onSessionEnd": "flatten"` is set in the config.
+- There is a file named `ARMED_FLATTEN` next to the config.
 
-Delete the file to disarm immediately. `-NoAction` on the command line overrides both.
+You can delete the file at any time to disarm it immediately. `-NoAction` on the command line overrides both settings.
 
-Even when armed, it never acts on an unknown state. If the bridge does not answer, the account cannot be read, or the
-connection is not reported as connected, it alerts ("NOT ACTING") and sends nothing. An unreadable account is never
-treated as flat.
+Even when it is armed, it won't do anything if it isn't sure what state the account is in. If the bridge does not answer, the account
+can't be read, or the connection is not reported as connected, it sends an alert that says "NOT ACTING" and leaves everything alone.
+It never assumes that an account it can't read is flat.
 
-**Understand the risk before arming it.** An automatic flatten is a market order sent by a script while you are not
-looking. A position can look unprotected for legitimate reasons (a strategy that exits by logic instead of a stop order,
-or a stop being replaced at that moment), which is why there is a delay (`nakedFlattenSeconds`). If your strategies do
-not keep a resting stop, leave it on alert.
+**Please think about the risk before you arm it.** An automatic flatten is a market order that a script sends while you are not
+watching. There are also good reasons why a position might look unprotected for a moment. Your strategy may exit by its own logic
+instead of using a stop order, or it may be in the middle of replacing a stop. That is what the delay (`nakedFlattenSeconds`) is for.
+If your strategies don't keep a resting stop in the market, you should leave this on alerts only.
 
 ## Requirements
 
 - Windows with NinjaTrader 8, and Windows PowerShell 5.1 or PowerShell 7.
 - The **file-based NT8 bridge add-on by eman007** (the `cli-nt-bridge` project, MIT licensed), installed in NinjaTrader.
-  It is a separate project and is not included or redistributed here; install it from its author. The watchdog was
-  written against the bridge's v0.9.5 file interface.
-- Optional: an alert endpoint that accepts an HTTP POST with the message as the body and a `Title` header
+  It is a separate project and I don't include it here, so you will need to get it from its author. I wrote the
+  watchdog for the file interface in v0.9.5 of the bridge.
+- Optionally, an alert endpoint that accepts an HTTP POST with the message as the body and a `Title` header
   (an [ntfy](https://ntfy.sh/) topic works as is).
 
 ### The bridge interface it uses
 
-If you use a different bridge, this is all the watchdog needs. It writes a JSON request to
-`<bridgeDir>\trigger\<kind>_<id>.json` and waits for `<bridgeDir>\result\<kind>_<id>.json`.
+If you want to use a different bridge, this is everything the watchdog needs from it. The watchdog writes a JSON request to
+`<bridgeDir>\trigger\<kind>_<id>.json` and then waits for the answer in `<bridgeDir>\result\<kind>_<id>.json`.
 
 | Request | Fields | Answer fields read |
 |---|---|---|
@@ -69,7 +71,7 @@ If you use a different bridge, this is all the watchdog needs. It writes a JSON 
 | `flatten` (armed only) | `account`, `instrument` | logged as returned |
 | `strategies` (re-enable only) | `enable: <name>` | `status` |
 
-It also expects `<bridgeDir>\result\heartbeat.json` to be rewritten at least once a minute.
+It also expects the bridge to rewrite `<bridgeDir>\result\heartbeat.json` at least once a minute.
 
 ## Install
 
@@ -79,17 +81,17 @@ It also expects `<bridgeDir>\result\heartbeat.json` to be rewritten at least onc
    | Key | Meaning |
    |---|---|
    | `account` | The account name exactly as NinjaTrader shows it. Start with a simulation account. |
-   | `strategies` | Strategy names to watch. Empty list = every strategy the grid shows on the account. |
-   | `connectionName` | The NinjaTrader connection that carries the account. Empty = the connection check is skipped. Fine for alert-only; always set it before arming a flatten, so a dropped connection is recognised as an unknown state. |
-   | `alertUrl` | Where alerts are POSTed. Empty = log only. Treat the URL as a secret. |
+   | `strategies` | Strategy names to watch. An empty list means every strategy that the grid shows on the account. |
+   | `connectionName` | The NinjaTrader connection that carries the account. If this is empty, the connection check is skipped. That is fine if you only want alerts, but you should always set it before arming a flatten, so that a dropped connection is treated as an unknown state. |
+   | `alertUrl` | Where alerts are POSTed. If this is empty, alerts only go to the log. Keep this URL private. |
    | `nakedAlertSeconds` | How long a position may be without a stop before the alert (default 60). |
    | `nakedFlattenSeconds` | How long before the armed backstop acts (default 120). |
    | `onNaked`, `onSessionEnd` | `alert` (default) or `flatten`. |
-   | `reenableWhenFlat` | `true` = switch a watched strategy back on when it is off and the account is flat with no working orders. One per run, at most once per strategy per 10 minutes. A file `PAUSE_REENABLE` next to the config suspends it. |
+   | `reenableWhenFlat` | If this is `true`, a watched strategy that is off gets switched back on, as long as the account is flat with no working orders. It does one per run, and each strategy at most once per 10 minutes. You can pause this by putting a file named `PAUSE_REENABLE` next to the config. |
    | `timeZone`, `watchWindow` | When `Watch` is active. Default Sunday 18:00 to Friday 17:00 Eastern (the CME Globex week). |
    | `ninjaTraderDir`, `bridgeDir`, `stateDir` | Optional path overrides. |
 
-3. Dry run, with NinjaTrader and the bridge running:
+3. Do a dry run while NinjaTrader and the bridge are running:
 
    ```powershell
    powershell -NoProfile -ExecutionPolicy Bypass -File watchdog.ps1 -Mode PreOpen -NoAlert -NoAction
@@ -97,7 +99,7 @@ It also expects `<bridgeDir>\result\heartbeat.json` to be rewritten at least onc
 
    It prints what it found and writes `watchdog.log` next to the config.
 
-4. Schedule it (run in a normal PowerShell window; adjust the path and times to your session):
+4. Schedule it from a normal PowerShell window. You will need to change the path and the times to match your setup:
 
    ```powershell
    $dir = 'C:\Tools\naked-position-watchdog'
@@ -106,24 +108,24 @@ It also expects `<bridgeDir>\result\heartbeat.json` to be rewritten at least onc
    schtasks /Create /TN "NT8 Watchdog SessionEnd" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 16:40 /TR "wscript.exe `"$dir\run_hidden.vbs`" SessionEnd"
    ```
 
-   `run_hidden.vbs` starts the script without a console window. Task times are in the PC's local time.
+   `run_hidden.vbs` starts the script without a console window. The task times are in the PC's local time.
 
 ## Test drill (simulation account)
 
 1. With a watched strategy enabled, run `-Mode PreOpen -NoAlert`. **Expected:** `OK: 1/1 strategies Enabled + Realtime`.
 2. Disable the strategy in NinjaTrader and run `-Mode Watch -NoAlert`. **Expected:** one line
-   `ALERT (not sent, -NoAlert): Watchdog: <name> is not running`. Run it again: no second alert. Enable the strategy and
-   run again: one "Realtime again" line.
+   `ALERT (not sent, -NoAlert): Watchdog: <name> is not running`. If you run it again, there should not be a second
+   alert. Then enable the strategy and run it once more, and you should get one "Realtime again" line.
 3. Place a manual 1-contract market order on the simulation account with no stop. Run `-Mode Watch -NoAlert -NoAction`
    twice, more than a minute apart. **Expected:** `position with no working stop seen` on the first run and an
    `UNPROTECTED position` alert on the second. Close the position by hand.
-4. Only if you intend to arm it: repeat step 3 with `"onNaked": "flatten"`, the `ARMED_FLATTEN` file present and without
+4. If you plan to arm it, repeat step 3 with `"onNaked": "flatten"`, the `ARMED_FLATTEN` file present and without
    `-NoAction`, on the simulation account, and confirm that the position is closed after `nakedFlattenSeconds`.
 
 ## Files it writes
 
 `watchdog.log` and `watchdog.state.json` in `stateDir` (default: next to the config), and request files in the bridge's
-`trigger` folder. Nothing else.
+`trigger` folder. It doesn't write anything else.
 
 ## Tests
 
@@ -131,17 +133,18 @@ It also expects `<bridgeDir>\result\heartbeat.json` to be rewritten at least onc
 pwsh -NoProfile -File tests/Test-Watchdog.ps1
 ```
 
-21 scenario checks against a fake bridge folder: alert once per change, unknown state never acts, not armed never
-flattens, armed backstop, session end, re-enable rules. These run in CI on PowerShell 7 under Linux. They do not exercise
-a real NinjaTrader or the real bridge; run the drill above for that.
+There are 21 scenario checks that run against a fake bridge folder. They cover alerting once per change, doing nothing when the state is
+unknown, never flattening unless it is armed, the armed flatten itself, the session end, and the re-enable rules. They run in CI on
+PowerShell 7 under Linux, so they don't test a real NinjaTrader or the real bridge. You need to run the drill above for that.
 
 ## Limits
 
-- It sees what the bridge reports. A position at the broker that NinjaTrader does not show is invisible to it.
-- "Protected" means a working stop order on the exit side of the same instrument on the account. It does not check that
-  the stop's quantity or price is sensible.
-- A once-a-minute check is a backstop, not a risk system. The worst case between a stop disappearing and an armed
-  flatten is about `nakedFlattenSeconds` plus one minute.
-- If the PC or Windows itself is down, so is the watchdog.
+- It only knows what the bridge reports. If there is a position at the broker that NinjaTrader doesn't show, the watchdog can't see it.
+- "Protected" means that there is a working stop order on the exit side of the same instrument on the account. It does not check whether
+  the quantity or the price of that stop makes sense.
+- It only checks once a minute, so you should treat it as a backup and not as your main risk control. In the worst case, the time between
+  a stop disappearing and an armed flatten is about `nakedFlattenSeconds` plus one minute.
+- If the PC or Windows itself goes down, the watchdog goes down with it.
 
-MIT License, no warranty. Not trading advice. Not affiliated with NinjaTrader or with the bridge's author.
+This is released under the MIT License with no warranty, and it is not trading advice. I am not affiliated with NinjaTrader or with the
+author of the bridge.

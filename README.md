@@ -1,63 +1,66 @@
 # nt8-prop-tools
 
-Three small, independent tools for running automated NinjaTrader 8 strategies on futures prop-firm accounts without
-breaking the account by accident.
+These are three small tools for people who run automated NinjaTrader 8 strategies on futures prop-firm accounts. Each one is meant to
+prevent a specific kind of mistake that can cost you the account even when the strategy itself is fine.
 
 | Tool | What it is | What it solves |
 |---|---|---|
-| [Prop Risk Guard](prop-risk-guard/) | A NinjaScript base class (`PropGuardStrategy`) | An account-level safety layer shared by every strategy on the account: daily loss stop, hedge guard, max contracts, flat-by time, holiday calendar, stale-data checks |
-| [Exec Logger + Drift Report](exec-logger/) | A read-only NinjaTrader add-on plus a Python report | A crash-safe CSV of every fill per strategy, and a report that compares those fills with a backtest trade list: missed trades, extra trades, slippage in ticks |
-| [Naked-Position Watchdog](naked-position-watchdog/) | A PowerShell script run by Task Scheduler | Catches what a strategy cannot protect itself from: a position with no working stop, a strategy that is switched off, a position left open near the close |
+| [Prop Risk Guard](prop-risk-guard/) | A NinjaScript base class (`PropGuardStrategy`) | Gives every strategy on the account one shared set of limits: daily loss stop, hedge guard, max contracts, flat-by time, holiday calendar, stale-data checks |
+| [Exec Logger + Drift Report](exec-logger/) | A read-only NinjaTrader add-on plus a Python report | Saves every fill to a CSV file for each strategy, and then compares those fills to a backtest to show missed trades, extra trades and slippage in ticks |
+| [Naked-Position Watchdog](naked-position-watchdog/) | A PowerShell script run by Task Scheduler | Alerts you about things a strategy can't catch on its own: a position with no working stop, a strategy that is switched off, or a position left open near the close |
 
-Each folder has its own README with the problem, the install steps and a test drill. You can use any one without the others.
+Each folder has its own README that explains the problem, how to install the tool, and how to test it. They don't depend on each other, so
+you can use just one of them.
 
-## Why these exist
+## Why I built these
 
-A prop evaluation is usually lost to an operational mistake, not to the strategy: two strategies holding opposite sides
-of the same index (a hedging violation), a fourth strategy pushing the account over its contract limit, a connection
-drop that cancels a stop and leaves the position open, a position carried past the firm's flat time. NinjaTrader checks
-none of these across strategies. These tools do.
+You can lose a prop account to an operational mistake even if your strategy is good. For example, two strategies might hold opposite
+sides of the same index, which many firms count as hedging. A fourth strategy might push the account over its contract limit, or a
+connection drop might cancel a stop and leave the position open, or a position might be held past the firm's flat time. NinjaTrader
+does not check for any of this across strategies, so I built these tools to do it.
 
 ## Status
 
 | | Checked how | Result |
 |---|---|---|
-| Prop Risk Guard | 165 behaviour checks and 50 settings-file checks against a NinjaTrader stub; 37 checks of the settings helper | pass in CI |
+| Prop Risk Guard | 165 behavior checks and 50 settings-file checks against a NinjaTrader stub; 37 checks of the settings helper | pass in CI |
 | Exec Logger | 16 writer checks (crash safety, de-duplication, file rollover) against a stub | pass in CI |
 | Drift Report | 5 unit tests on synthetic fills | pass in CI |
 | Watchdog | 21 scenario checks against a fake bridge folder | pass in CI |
 | All C# files | Built once by hand against the assemblies of a NinjaTrader 8.1.9.1 installation, with the compiler settings of NinjaTrader's own project file (2026-12-28) | 0 errors, 0 warnings |
 
-**Read this before you rely on any of it.** The C# in this repository is type-checked and tested in CI against a small
-stub of the NinjaTrader API (`tests/NtStub.cs`), because NinjaTrader cannot run there. It has also been built once
-against the real NinjaTrader 8.1.9.1 assemblies, outside the application, with no errors or warnings. That shows the
-code matches the real API. It does not show how it behaves at run time: this packaged version has not yet been loaded
-in NinjaTrader or run through its drills on a simulation account. The guard logic comes from code that has run on a
-NinjaTrader 8 simulation account, but it has been renamed and generalised since. Compile it in your own NinjaTrader, run
-the drill in each README on a simulation account, and only then put it near an account you care about.
+**Please read this before you rely on any of it.** NinjaTrader can't run in CI, so the C# code here is type-checked and tested against a
+small stub of the NinjaTrader API (`tests/NtStub.cs`). I have also compiled it once against the real NinjaTrader 8.1.9.1 assemblies,
+outside of the application, and there were no errors or warnings. That tells you the code matches the real API, but it does not tell
+you how it behaves when it runs. This version has not been loaded in NinjaTrader yet, and I have not run its test drills on a
+simulation account. The guard logic comes from code that has run on a NinjaTrader 8 simulation account, but I have renamed and
+generalized it since then. Before you use any of this near an account you care about, compile it in your own NinjaTrader and run the
+drill in each README on a simulation account.
 
 ## Requirements
 
 - NinjaTrader 8 (8.1 or later recommended) on Windows.
-- Python 3.9+ for the helper tools and the drift report (standard library only).
-- Windows PowerShell 5.1 or PowerShell 7 for the watchdog, plus the file-based NT8 bridge add-on it reads through
-  (a separate project; see the watchdog README).
-- To run the tests: a .NET 8 SDK, Python 3 and PowerShell 7.
+- Python 3.9+ for the helper tools and the drift report. They only use the standard library.
+- Windows PowerShell 5.1 or PowerShell 7 for the watchdog, plus the file-based NT8 bridge add-on that it reads
+  from. The bridge is a separate project, and the watchdog README explains where it fits in.
+- A .NET 8 SDK, Python 3 and PowerShell 7 if you want to run the tests.
 
-## Run every check
+## Running all of the checks
 
 ```bash
 scripts/check_all.sh
 ```
 
-## What these tools are not
+## What to keep in mind
 
-- Not trading advice, and no strategy with an edge is included. `GuardedSmaCross` is a wiring example.
-- Not a substitute for your firm's own risk system. The guard does not model a trailing or end-of-day drawdown.
-- Not affiliated with NinjaTrader or with any prop firm. Firm rules change; read your firm's current rules yourself.
+- This is not trading advice, and there is no strategy with an edge in here. `GuardedSmaCross` is only an example of how to connect a
+  strategy to the guard.
+- These tools do not replace your firm's own risk system. The guard does not model a trailing or end-of-day drawdown.
+- I am not affiliated with NinjaTrader or with any prop firm. Firms change their rules, so please check your firm's current rules
+  yourself.
 
-Futures trading carries substantial risk of loss. This software is provided under the MIT License with no warranty; you
-are responsible for every order your account sends.
+Futures trading carries substantial risk of loss. This software is provided under the MIT License with no warranty, and you are
+responsible for every order your account sends.
 
 ## License
 
