@@ -115,8 +115,9 @@ function Get-Account {
     if (-not $r -or $r.status -ne 'ok') { return $null }
     return ($r.accounts | Where-Object { $_.name -eq $Account } | Select-Object -First 1)
 }
+# Callers wrap this in @(): Windows PowerShell 5.1 gives a single returned object no .Count, so one position would read as none.
 function Get-Positions($a) { @($a.positions | Where-Object { $_ -and $_.instrument }) }
-function Test-Flat { $a = Get-Account; return ($null -ne $a -and (Get-Positions $a).Count -eq 0) }
+function Test-Flat { $a = Get-Account; return ($null -ne $a -and @(Get-Positions $a).Count -eq 0) }
 function Get-ConnState {
     # 'ok' only when the bridge answers, the named connection reads Connected and none is flagged as dropped.
     # Anything else is an unknown state: alert, never act.
@@ -146,7 +147,7 @@ function Invoke-Flatten([string]$instrument, [string]$why, [string]$setting) {
 if ($Mode -eq 'PreOpen') {
     $r = Get-Strategies
     if ($r.error) { Send-Alert 'Watchdog pre-open check FAILED' "Could not read strategy states: $($r.error)."; exit 2 }
-    $names = Get-Watched $r.list
+    $names = @(Get-Watched $r.list)
     $bad = @()
     foreach ($n in $names) {
         $s = $r.list | Where-Object { $_.name -eq $n } | Select-Object -First 1
@@ -161,7 +162,7 @@ if ($Mode -eq 'PreOpen') {
 if ($Mode -eq 'SessionEnd') {
     $a = Get-Account
     if ($null -eq $a) { Send-Alert 'Watchdog session-end check FAILED' "Could not read $Account positions before the close. Check by hand for a position whose strategy is off."; exit 2 }
-    $pos = Get-Positions $a
+    $pos = @(Get-Positions $a)
     if (-not $pos.Count) { Log "OK: $Account flat"; exit 0 }
     $r = Get-Strategies
     $acted = @(); $kept = @()
@@ -169,7 +170,7 @@ if ($Mode -eq 'SessionEnd') {
         $what = "$($p.instrument) $($p.marketPosition) $($p.quantity) @ $($p.avgPrice)"
         if ($r.error) { $off = @("strategy list unreadable: $($r.error)") }
         else {
-            $names = Get-Watched $r.list
+            $names = @(Get-Watched $r.list)
             $mine = @($r.list | Where-Object { $_.name -in $names -and $_.instrument -eq $p.instrument })
             $off  = @($mine | Where-Object { -not (Test-Up $_) } | ForEach-Object { "$($_.name) ($(if ($_.enabled) {'enabled'} else {'OFF'}) $($_.state))" })
             if (-not $mine.Count) { $off = @("no watched strategy trades $($p.instrument)") }
@@ -264,7 +265,7 @@ $watch['nakedSince'] = [pscustomobject]$since
 # 3. Optional: switch a watched strategy back on once the account is flat with no working orders (NinjaTrader's Flatten
 #    switches off every strategy on the account). One per run, at most once per strategy per 10 minutes, never while the
 #    state is unknown. A file PAUSE_REENABLE next to the config turns this off (for a deliberate switch-off).
-$flatNow = (Get-Positions $a).Count -eq 0 -and -not @($a.workingOrders | Where-Object { $_ -and $_.instrument }).Count
+$flatNow = @(Get-Positions $a).Count -eq 0 -and -not @($a.workingOrders | Where-Object { $_ -and $_.instrument }).Count
 if ($Reenable -and -not $r.error -and $flatNow -and -not (Test-Path (Join-Path $CfgDir 'PAUSE_REENABLE'))) {
     foreach ($n in (Get-Watched $r.list)) {
         $s = $r.list | Where-Object { $_.name -eq $n } | Select-Object -First 1
