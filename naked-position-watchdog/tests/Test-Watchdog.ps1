@@ -154,6 +154,12 @@ try {
     Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed'
     Check ((Run $d 'SessionEnd').code -eq 0 -and -not (Sent 'flatten')) 'SessionEnd: the owner is found when the strategy list shows NQ for an MNQ strategy'
 
+    $two = @(@{ name = 'Alpha'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'NQ MAR26' }, @{ name = 'Beta'; enabled = $false; state = 'Terminated'; account = 'Sim101'; instrument = 'MNQ MAR26' })
+    $nqLong = @(@{ instrument = 'NQ MAR26'; marketPosition = 'Long'; quantity = 1; avgPrice = 21000.25 })
+    $d = New-Case @{ onSessionEnd = 'flatten' } @{ strategies = $two; positions = $nqLong }
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed'
+    Check ((Run $d 'SessionEnd').code -eq 0 -and -not (Sent 'flatten')) 'SessionEnd: a stopped MNQ strategy does not close the NQ position of a running NQ strategy'
+
     # 11. re-enable when flat (opt-in): off for long enough, account flat -> one enable request
     $d = New-Case @{ reenableWhenFlat = $true; reenableAfterSeconds = 0 } @{ strategies = $down }
     $null = Run $d 'Watch'; $null = Run $d 'Watch'

@@ -174,7 +174,9 @@ if ($Mode -eq 'SessionEnd') {
         if ($r.error) { $off = @("strategy list unreadable: $($r.error)") }
         else {
             $names = @(Get-Watched $r.list)
-            $mine = @($r.list | Where-Object { $_.name -in $names -and (Get-Product $_.instrument) -eq (Get-Product $p.instrument) })
+            $mine = @($r.list | Where-Object { $_.name -in $names -and $_.instrument -eq $p.instrument })
+            # Only without an exact match: a strategy that is listed under the related contract.
+            if (-not $mine.Count) { $mine = @($r.list | Where-Object { $_.name -in $names -and (Get-Product $_.instrument) -eq (Get-Product $p.instrument) }) }
             $off  = @($mine | Where-Object { -not (Test-Up $_) } | ForEach-Object { "$($_.name) ($(if ($_.enabled) {'enabled'} else {'OFF'}) $($_.state))" })
             if (-not $mine.Count) { $off = @("no watched strategy trades $($p.instrument)") }
         }

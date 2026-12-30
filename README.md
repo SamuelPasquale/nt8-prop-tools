@@ -30,7 +30,7 @@ account with live data. The drills found seven problems that the tests outside o
 |---|---|---|
 | Prop Risk Guard | Flatten, hedge guard, contract limit, account whitelist, settings file, closing time and daily loss stop all worked | 177 behavior checks, 50 settings-file checks and 37 checks of the settings helper |
 | Exec Logger | Logged manual and strategy fills correctly, with no duplicates after a reload | 16 file writer checks |
-| Watchdog | Alerts, armed flatten, session end, re-enable and the scheduled task all worked | 25 scenario checks on PowerShell 7 and Windows PowerShell 5.1 |
+| Watchdog | Alerts, armed flatten, session end, re-enable and the scheduled task all worked | 26 scenario checks on PowerShell 7 and Windows PowerShell 5.1 |
 | Drift Report | Read the real log from the drills, compared to a constructed trade list | 9 unit tests |
 
 - **Fixes checked again in NinjaTrader:** Four of the seven were tested again the same day, including the daily loss stop on the corrected version.

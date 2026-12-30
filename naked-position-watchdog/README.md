@@ -126,7 +126,7 @@ It also expects the bridge to rewrite `<bridgeDir>\result\heartbeat.json` at lea
 pwsh -NoProfile -File tests/Test-Watchdog.ps1
 ```
 
-Includes 25 scenario checks against a fake bridge folder, covering one alert per change, no action on an unknown state, no flatten unless armed, the
+Includes 26 scenario checks against a fake bridge folder, covering one alert per change, no action on an unknown state, no flatten unless armed, the
 armed flatten, session end, and the re-enable rules. These run in CI on PowerShell 7 and Windows PowerShell 5.1 and do not test a real NinjaTrader or the
 real bridge. The drill above was completed with both on December 30, 2026.
 
