@@ -89,8 +89,8 @@ public class MyStrategy : PropGuardStrategy            // was: Strategy
 
 Requirements:
 
-- `PgHedgeOk` must be the **last** gate before the entry call, because it reserves the
-  contracts.
+- `PgEntriesAllowed` reserves the contracts and `PgHedgeOk` reserves the side, so both must come directly before the entry call, with
+  `PgHedgeOk` last.
 - If you override `OnMarketData`, call `base.OnMarketData(e)` first. The once-a-second account checks depend on it.
 - If you submit your own exit orders (unmanaged approach), override `PgCancelAllWorking()` and `PgFlattenPosition()`,
   and never place or move an exit limit while `PgBlockedNow()` is true.
@@ -127,7 +127,8 @@ Presets for specific firms are not included, since rules differ between firms an
    triggers a hard block. **Expected:** one `PROPGUARD BLOCK: DrillFlatten` Alert, the stop and target are cancelled, the
    position is closed by an order named `PG_Flat`, and the account is flat.
 4. Hedge check: start a second `PropGuardDrill` instance on MES with the opposite `DrillSide` while the first position is
-   open. **Expected:** `PROPGUARD HEDGE GUARD` in the Alerts log and no second entry.
+   open. **Expected:** `PROPGUARD ENTRY SKIPPED ... hedge guard: ...` in the Output window and no second entry while the first position is
+   open. Once it is closed, the second instance may enter.
 5. Remove the drill instances.
 
 The drill refuses to trade unless the account name starts with `Sim`, `DEMO` or `Playback`.
@@ -155,17 +156,19 @@ python3 tools/propguard_settings_edit.py publish --draft my_edit.txt --by yourna
 
 ## Alerts
 
-All messages start with `PROPGUARD` and are sent to NinjaTrader's Alerts log and the Output window.
+All messages start with `PROPGUARD` and are written to the Output window and, in realtime, to NinjaTrader's log. Those that need a person, such as
+a daily loss stop or a hedge breach, also open a pop-up. When a strategy is enabled, the Output window also lists `BLOCK` lines for the flat-by times of
+historical days, which can be ignored.
 
 | Alert | Meaning |
 |---|---|
 | `PROPGUARD BLOCK: <reason>` | Hard block: entries cancelled, position flattened, no entries until the next session. |
-| `PROPGUARD HEDGE GUARD` | An opposite entry in the same product family was skipped or cancelled. |
-| `PROPGUARD HEDGE BREACH` | An opposite position exists, for example from a manual trade. Requires review. |
-| `PROPGUARD ENTRY SKIPPED` | A soft limit or the contract cap refused an entry; the reason follows. |
+| `PROPGUARD HEDGE GUARD` | A resting entry was cancelled because an opposite position opened in the same product family. |
+| `PROPGUARD HEDGE BREACH` | The strategy is in a position and an opposite one has been open for more than a second, for example from a manual trade. Nothing is closed automatically. |
+| `PROPGUARD ENTRY SKIPPED` | The hedge guard, a soft limit, the contract limit or the account whitelist refused an entry; the reason follows. |
 | `PROPGUARD STALE BAR` / `DATA LAG` | The decision bar or the tick stream is older than allowed. |
 | `PROPGUARD LOSS READING HELD` | A loss reading within 3 seconds of a fill was not latched, because NinjaTrader can count a just-closed position twice for a moment. It is re-read. |
-| `PROPGUARD LIMITS DISAGREE` | Instances on one account have different account-wide values. The strictest applies. |
+| `PROPGUARD LIMITS DISAGREE` | Running instances on one account have different account-wide values. The strictest applies. |
 | `PROPGUARD RECONCILE` | The account does not hold the position the strategy believes it has. |
 | `PROPGUARD SETTINGS ...` | The settings file was applied, rejected, or told a strategy to stand aside. |
 | `PROPGUARD ROLL DUE` | Reminder from the settings file. Nothing is blocked. |
@@ -189,8 +192,8 @@ bash tests/run.sh
 ```
 
 Requires a .NET 8 SDK and Python 3. The tests type-check `src/` and `samples/` against a stub of the NinjaTrader API (`tests/NtStub.cs`), and run
-165 behavior checks, 50 settings-file checks and 37 checks of the Python helper against the same fixture files. This is **not** a NinjaTrader
-compile. Compile it in NinjaTrader and complete the drill before real use.
+177 behavior checks, 50 settings-file checks and 37 checks of the Python helper against the same fixture files. This is **not** a NinjaTrader
+compile. The drills were completed inside NinjaTrader 8.1.9.1 on December 30, 2026, as described in the [main README](../README.md#status).
 
 ## Known limits
 
