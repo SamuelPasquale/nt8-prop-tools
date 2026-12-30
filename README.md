@@ -7,7 +7,7 @@ that check for this and for two related problems: live trades that do not match 
 | Tool | What it does | What it is |
 |---|---|---|
 | [Prop Risk Guard](prop-risk-guard/) | Applies one set of account limits to every strategy that uses it, including a daily loss stop, a contract limit, a closing time and a check for opposite positions | A NinjaScript base class (`PropGuardStrategy`), added to the code of each strategy |
-| [Exec Logger + Drift Report](exec-logger/) | Saves every fill to a file for each strategy and compares the fills to a backtest, in order to show missed trades, extra trades and slippage in ticks | A read-only NinjaTrader add-on plus a Python script |
+| [Exec Logger + Drift Report](exec-logger/) | Saves every fill to a file for each strategy and compares the fills to a backtest to show missed trades, extra trades and slippage in ticks | A read-only NinjaTrader add-on plus a Python script |
 | [Naked-Position Watchdog](naked-position-watchdog/) | Sends an alert when a position has no working stop, a strategy is switched off, or a position is still open near the close | A PowerShell script run by Task Scheduler, which requires a separate bridge add-on |
 
 The tools do not depend on each other. Each folder has its own README with the problem, installation steps and a test drill.
