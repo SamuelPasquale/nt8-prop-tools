@@ -1,7 +1,9 @@
 <#
   Tests for watchdog.ps1 against a FAKE bridge (a background job that answers request files from a scenario).
   No NinjaTrader, no orders. Run: pwsh -NoProfile -File tests/Test-Watchdog.ps1   (PowerShell 7; exit code 1 on any failure)
+  The test itself needs PowerShell 7. -Shell powershell runs watchdog.ps1 under Windows PowerShell 5.1, which Task Scheduler uses.
 #>
+param([ValidateSet('pwsh', 'powershell')][string]$Shell = 'pwsh')
 $ErrorActionPreference = 'Stop'
 $Script = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog.ps1'
 $Root   = Join-Path ([IO.Path]::GetTempPath()) ('wdtest_' + [Guid]::NewGuid().ToString('N'))
@@ -51,9 +53,9 @@ function Set-Scenario([hashtable]$s) {
     $base | ConvertTo-Json -Depth 6 | Set-Content $ScenarioFile
 }
 function Run([string]$dir, [string]$mode, [switch]$NoAction) {
-    $a = @('-NoProfile', '-File', $Script, '-Mode', $mode, '-Config', (Join-Path $dir 'watchdog.config.json'), '-NoAlert')
+    $a = @('-NoProfile') + $(if ($Shell -eq 'powershell') { @('-ExecutionPolicy', 'Bypass') } else { @() }) + @('-File', $Script, '-Mode', $mode, '-Config', (Join-Path $dir 'watchdog.config.json'), '-NoAlert')
     if ($NoAction) { $a += '-NoAction' }
-    $out = & pwsh @a 2>&1 | Out-String
+    $out = & $Shell @a 2>&1 | Out-String
     return @{ code = $LASTEXITCODE; out = $out }
 }
 function LogOf([string]$dir) { $p = Join-Path $dir 'watchdog.log'; if (Test-Path $p) { Get-Content $p -Raw } else { '' } }
@@ -152,5 +154,5 @@ finally {
     Stop-Job $job; Remove-Job $job -Force
     try { Remove-Item $Root -Recurse -Force } catch { }
 }
-Write-Host ("{0} {1}/{2} watchdog checks" -f $(if ($script:fails) { 'FAIL' } else { 'PASS' }), ($script:checks - $script:fails), $script:checks)
+Write-Host ("{0} {1}/{2} watchdog checks ($Shell)" -f $(if ($script:fails) { 'FAIL' } else { 'PASS' }), ($script:checks - $script:fails), $script:checks)
 exit $(if ($script:fails) { 1 } else { 0 })
