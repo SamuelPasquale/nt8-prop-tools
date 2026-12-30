@@ -151,6 +151,18 @@ public static class P
 		Tick(r, 1);
 		Check(Count(r, "PG_Flat") == 2, "still in a position more than 5 s after the flatten's fill: send again");
 
+		cur = "limits of a removed instance";
+		PropGuardShared.ResetForTests();
+		DateTime ld = new DateTime(2026, 11, 25); double lLoss; int lFf;
+		PropGuardShared.LimitsPublish("A", "l1", "L1", ld, 500, 0, 180000); PropGuardShared.LimitsPublish("A", "l2", "L2", ld, 1000, 0, 180000);
+		Check(PropGuardShared.LimitsDisagree("A", ld) != null, "two running instances with different limits disagree");
+		PropGuardShared.Remove("l1");
+		Check(PropGuardShared.LimitsDisagree("A", ld) == null, "a removed instance no longer disagrees with the one still running");
+		PropGuardShared.AccountLimits("A", ld, out lLoss, out lFf);
+		Check(lLoss == 500, "but its stricter limit stays in force for the session day");
+		PropGuardShared.LimitsPublish("A", "l1", "L1", ld, 500, 0, 180000);
+		Check(PropGuardShared.LimitsDisagree("A", ld) != null, "and counts again once it publishes again");
+
 		cur = "flatten reported inside the call";
 		PropGuardShared.ResetForTests(); Clock(T0);
 		var q = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");

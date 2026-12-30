@@ -72,7 +72,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 		private static readonly Dictionary<string, DayPnl> Days = new Dictionary<string, DayPnl>();              // account -> day state
 		private static readonly Dictionary<string, KeyValuePair<string, double>> Caps = new Dictionary<string, KeyValuePair<string, double>>();   // instance id -> (account, cap)
 
-		private sealed class Limits { public string Account, Name; public DateTime Day; public double Loss; public int FirmFlat, SessionStart; }
+		private sealed class Limits { public string Account, Name; public DateTime Day; public double Loss; public int FirmFlat, SessionStart; public bool Gone; }
 		private sealed class Latch { public DateTime Day; public string Id, Name; public double Pnl; }
 		private static readonly Dictionary<string, Limits> Lims = new Dictionary<string, Limits>();             // instance id -> published limits
 		private static readonly Dictionary<string, Latch> Latches = new Dictionary<string, Latch>();            // account|yyyyMMdd -> hard-stop latch
@@ -273,7 +273,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 			}
 		}
 
-		// Null when every instance that published for this account and session day has the same DailyLossStop, FirmFlatTimeEt and
+		// Null when every running instance that published for this account and session day has the same DailyLossStop, FirmFlatTimeEt and
 		// SessionStartEt; otherwise a short description of the distinct values (for one Alert per instance and change).
 		public static string LimitsDisagree(string accountName, DateTime sessionDay)
 		{
@@ -283,7 +283,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 				SortedSet<string> loss = new SortedSet<string>(), ff = new SortedSet<string>(), ss = new SortedSet<string>();
 				foreach (Limits l in Lims.Values)
 				{
-					if (l.Account != a || l.Day != sessionDay) continue;
+					if (l.Account != a || l.Day != sessionDay || l.Gone) continue;
 					loss.Add(l.Loss.ToString("F0")); ff.Add(l.FirmFlat.ToString()); ss.Add(l.SessionStart.ToString());
 				}
 				if (loss.Count <= 1 && ff.Count <= 1 && ss.Count <= 1) return null;
@@ -319,7 +319,12 @@ namespace NinjaTrader.NinjaScript.Strategies
 		// State.Terminated of an instance: its position holder and its published cap go; day marks and trip latches stay.
 		public static void Remove(string id)
 		{
-			lock (Sync) { Holders.Remove(id); Caps.Remove(id); }   // published limits and latches stay for their session day
+			lock (Sync)
+			{
+				Holders.Remove(id); Caps.Remove(id);
+				Limits l;
+				if (Lims.TryGetValue(id, out l)) l.Gone = true;   // published limits and latches stay for their session day
+			}
 		}
 
 		// One Alert per key across every guarded instance in this NinjaTrader: true only for the first caller

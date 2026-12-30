@@ -108,6 +108,9 @@ function Get-Strategies {
     return @{ list = $list }
 }
 function Get-Watched($list) { if ($Strategies.Count) { return $Strategies } return @($list | ForEach-Object { $_.name } | Select-Object -Unique) }
+# The product of an instrument name without the micro prefix: MNQ MAR26 and NQ MAR26 both give NQ MAR26. A strategy that trades MNQ with an
+# NQ data series can show either name in the strategy list.
+function Get-Product([string]$instrument) { return $instrument -replace '^M(?=(NQ|ES|YM|GC|CL|HG)\b)', '' }
 function Test-Up($s) { $s -and $s.enabled -and $s.state -eq 'Realtime' -and $s.account -eq $Account }
 function Get-Account {
     # $null = could not read. An unreadable account is NEVER treated as flat.
@@ -171,7 +174,7 @@ if ($Mode -eq 'SessionEnd') {
         if ($r.error) { $off = @("strategy list unreadable: $($r.error)") }
         else {
             $names = @(Get-Watched $r.list)
-            $mine = @($r.list | Where-Object { $_.name -in $names -and $_.instrument -eq $p.instrument })
+            $mine = @($r.list | Where-Object { $_.name -in $names -and (Get-Product $_.instrument) -eq (Get-Product $p.instrument) })
             $off  = @($mine | Where-Object { -not (Test-Up $_) } | ForEach-Object { "$($_.name) ($(if ($_.enabled) {'enabled'} else {'OFF'}) $($_.state))" })
             if (-not $mine.Count) { $off = @("no watched strategy trades $($p.instrument)") }
         }

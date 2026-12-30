@@ -149,6 +149,11 @@ try {
     $d = New-Case @{} @{ positions = $long; workingOrders = $stop }
     Check ((Run $d 'SessionEnd').code -eq 0 -and (LogOf $d) -match 'left to them') 'SessionEnd: a position whose strategy is running is left alone'
 
+    $nq = @(@{ name = 'Alpha'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'NQ MAR26' }, @{ name = 'Beta'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'MES MAR26' })
+    $d = New-Case @{ onSessionEnd = 'flatten' } @{ strategies = $nq; positions = $long; workingOrders = $stop }
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed'
+    Check ((Run $d 'SessionEnd').code -eq 0 -and -not (Sent 'flatten')) 'SessionEnd: the owner is found when the strategy list shows NQ for an MNQ strategy'
+
     # 11. re-enable when flat (opt-in): off for long enough, account flat -> one enable request
     $d = New-Case @{ reenableWhenFlat = $true; reenableAfterSeconds = 0 } @{ strategies = $down }
     $null = Run $d 'Watch'; $null = Run $d 'Watch'
