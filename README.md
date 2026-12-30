@@ -1,22 +1,25 @@
 # nt8-prop-tools
 
-Three independent tools for running automated NinjaTrader 8 strategies on futures prop firm accounts. Each one is designed to prevent or
-detect a specific operational error that can cost the account.
+NinjaTrader runs each strategy separately, while a prop firm evaluates the account as a whole. When several automated strategies trade one
+account, they can break the firm's rules together even when each one works as designed. This repository contains three tools for NinjaTrader 8
+that check for this and for two related problems: live trades that do not match the backtest, and positions left open without a stop.
 
-| Tool | What it is | What it solves |
+| Tool | What it does | What it is |
 |---|---|---|
-| [Prop Risk Guard](prop-risk-guard/) | A NinjaScript base class (`PropGuardStrategy`) | Gives every strategy on the account one shared set of limits: daily loss stop, hedge guard, max contracts, flat-by time, holiday calendar, stale-data checks |
-| [Exec Logger + Drift Report](exec-logger/) | A read-only NinjaTrader add-on plus a Python report | Saves every fill to a CSV file for each strategy, and then compares those fills to a backtest to show missed trades, extra trades and slippage in ticks |
-| [Naked-Position Watchdog](naked-position-watchdog/) | A PowerShell script run by Task Scheduler | Alerts on conditions a strategy cannot detect on its own: a position with no working stop, a strategy that is switched off, or a position left open near the close |
+| [Prop Risk Guard](prop-risk-guard/) | Applies one set of account limits to every strategy that uses it, including a daily loss stop, a contract limit, a closing time and a check for opposite positions | A NinjaScript base class (`PropGuardStrategy`), added to the code of each strategy |
+| [Exec Logger + Drift Report](exec-logger/) | Saves every fill to a file for each strategy and compares the fills to a backtest, in order to show missed trades, extra trades and slippage in ticks | A read-only NinjaTrader add-on plus a Python script |
+| [Naked-Position Watchdog](naked-position-watchdog/) | Sends an alert when a position has no working stop, a strategy is switched off, or a position is still open near the close | A PowerShell script run by Task Scheduler, which requires a separate bridge add-on |
 
-Each folder has its own README with the problem, installation steps and a test drill. The tools do not depend on each other.
+The tools do not depend on each other. Each folder has its own README with the problem, installation steps and a test drill.
 
-## Purpose
+## Common problems
 
-A prop firm account can be lost to an operational error even when the strategy performs as expected. Common examples include two strategies holding
-opposite sides of the same index (which many firms treat as hedging), an additional strategy pushing the account over its contract limit, a
-connection drop that cancels a stop and leaves the position open, and a position held past the firm's flat time. NinjaTrader does not check
-for any of these across strategies.
+- **Opposite positions:** One strategy is long while another is short in the same index, which many firms treat as hedging.
+- **Too many contracts:** Each strategy is within its own size, but the combined position is over the account's limit.
+- **Missing stop:** A connection drop cancels the stop and leaves the position open.
+- **Late exit:** A position is held past the firm's required closing time.
+
+NinjaTrader does not check for any of these across strategies.
 
 ## Status
 
