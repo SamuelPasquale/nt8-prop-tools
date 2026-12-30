@@ -304,7 +304,11 @@ namespace NinjaTrader.NinjaScript.Strategies
 			// back when no order went out.
 			bool again = pgFlattenSent, unseen = pgFlatUnseenLogged; Order last = pgFlatOrder; DateTime lastEt = pgFlatSentEt;
 			pgFlattenSent = true; pgFlatSentEt = et; pgFlatOrder = null; pgFlatUnseenLogged = false;
-			if (!PgFlattenPosition("PG_Flat")) { pgFlattenSent = again; pgFlatSentEt = lastEt; pgFlatOrder = last; pgFlatUnseenLogged = unseen; return; }
+			if (!PgFlattenPosition("PG_Flat"))
+			{
+				if (pgFlatOrder == null) { pgFlattenSent = again; pgFlatSentEt = lastEt; pgFlatOrder = last; pgFlatUnseenLogged = unseen; }   // an order reported inside the call did go out, whatever the call returned
+				return;
+			}
 			if (again) Print(Name + " PROPGUARD BLOCK " + et.ToString("yyyy-MM-dd HH:mm:ss") + " ET: still " + Positions[0].MarketPosition + " " + Positions[0].Quantity
 				+ " after PG_Flat " + (last == null ? "" : last.OrderState.ToString()) + ": sent again");
 		}

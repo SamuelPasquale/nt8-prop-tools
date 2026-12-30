@@ -142,6 +142,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 		public readonly List<string> Lines = new List<string>();     // Print and Log output
 		public readonly HashSet<string> OpenEntrySignals = new HashSet<string>();   // entry signal names with an open position
 		public bool ReportInsideCall;                                // true: OnOrderUpdate runs inside the exit call, before it returns (seen in NinjaTrader 8.1.9.1)
+		public bool RejectInsideCall;                                // true: the exit call reports the order as Rejected and returns null
 		public bool RefuseOrders;                                    // true: managed exits return null (as NinjaTrader does when it ignores one)
 
 		protected virtual void OnStateChange() { }
@@ -167,6 +168,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 			if (RefuseOrders || Positions[0].MarketPosition != need) return null;                     // nothing to exit: ignored
 			if (!string.IsNullOrEmpty(from) && !OpenEntrySignals.Contains(from)) return null;          // tied to an entry that is not open: ignored
 			Order o = Add(a, t, qty > 0 ? qty : Positions[0].Quantity, limit, 0, name, from);
+			if (RejectInsideCall) { DrvOrder(o, OrderState.Rejected, 0, DateTime.UtcNow); return null; }
 			if (ReportInsideCall) DrvOrder(o, OrderState.Submitted, 0, DateTime.UtcNow);
 			return o;
 		}

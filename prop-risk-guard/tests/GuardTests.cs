@@ -176,6 +176,13 @@ public static class P
 		for (int i = 0; i < 12; i++) Tick(q, 1);
 		Check(Count(q, "PG_Flat") == 2 && Logged(q, "after PG_Flat Rejected: sent again"), "a real resend still says so");
 
+		cur = "flatten rejected inside the call, which returns nothing";
+		PropGuardShared.ResetForTests(); Clock(T0);
+		var qn = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");
+		qn.DailyLossStop = 1000; qn.DrvPosition(MarketPosition.Long, 1); qn.Account.Realized = -1500; qn.RejectInsideCall = true;
+		for (int i = 0; i < 91; i++) Tick(qn, 1);
+		Check(Count(qn, "PG_Flat") == 4, "the wait between rejected orders still applies (4 orders in 91 s, not one a second)");
+
 		cur = "hard flat time";
 		PropGuardShared.ResetForTests(); Clock(new DateTime(2026, 11, 25, 17, 4, 58));   // 12:04:58 ET
 		var h = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");
