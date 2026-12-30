@@ -192,7 +192,7 @@ bash tests/run.sh
 ```
 
 Requires a .NET 8 SDK and Python 3. The tests type-check `src/` and `samples/` against a stub of the NinjaTrader API (`tests/NtStub.cs`), and run
-177 behavior checks, 50 settings-file checks and 37 checks of the Python helper against the same fixture files. This is **not** a NinjaTrader
+178 behavior checks, 50 settings-file checks and 37 checks of the Python helper against the same fixture files. This is **not** a NinjaTrader
 compile. The drills were completed inside NinjaTrader 8.1.9.1 on December 30, 2026, as described in the [main README](../README.md#status).
 
 ## Known limits

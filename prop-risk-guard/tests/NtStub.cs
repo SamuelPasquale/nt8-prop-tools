@@ -168,8 +168,8 @@ namespace NinjaTrader.NinjaScript.Strategies
 			if (RefuseOrders || Positions[0].MarketPosition != need) return null;                     // nothing to exit: ignored
 			if (!string.IsNullOrEmpty(from) && !OpenEntrySignals.Contains(from)) return null;          // tied to an entry that is not open: ignored
 			Order o = Add(a, t, qty > 0 ? qty : Positions[0].Quantity, limit, 0, name, from);
-			if (RejectInsideCall) { DrvOrder(o, OrderState.Rejected, 0, DateTime.UtcNow); return null; }
-			if (ReportInsideCall) DrvOrder(o, OrderState.Submitted, 0, DateTime.UtcNow);
+			if (RejectInsideCall) { DrvOrder(o, OrderState.Rejected, 0, NinjaTrader.Core.Globals.Now); return null; }
+			if (ReportInsideCall) DrvOrder(o, OrderState.Submitted, 0, NinjaTrader.Core.Globals.Now);
 			return o;
 		}
 		protected Order EnterLong(int quantity, string signalName) { return Add(OrderAction.Buy, OrderType.Market, quantity, 0, 0, signalName, ""); }
