@@ -151,6 +151,38 @@ public static class P
 		Tick(r, 1);
 		Check(Count(r, "PG_Flat") == 2, "still in a position more than 5 s after the flatten's fill: send again");
 
+		cur = "limits of a removed instance";
+		PropGuardShared.ResetForTests();
+		DateTime ld = new DateTime(2026, 11, 25); double lLoss; int lFf;
+		PropGuardShared.LimitsPublish("A", "l1", "L1", ld, 500, 0, 180000); PropGuardShared.LimitsPublish("A", "l2", "L2", ld, 1000, 0, 180000);
+		Check(PropGuardShared.LimitsDisagree("A", ld) != null, "two running instances with different limits disagree");
+		PropGuardShared.Remove("l1");
+		Check(PropGuardShared.LimitsDisagree("A", ld) == null, "a removed instance no longer disagrees with the one still running");
+		PropGuardShared.AccountLimits("A", ld, out lLoss, out lFf);
+		Check(lLoss == 500, "but its stricter limit stays in force for the session day");
+		PropGuardShared.LimitsPublish("A", "l1", "L1", ld, 500, 0, 180000);
+		Check(PropGuardShared.LimitsDisagree("A", ld) != null, "and counts again once it publishes again");
+
+		cur = "flatten reported inside the call";
+		PropGuardShared.ResetForTests(); Clock(T0);
+		var q = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");
+		q.DailyLossStop = 1000; q.DrvPosition(MarketPosition.Long, 1); q.Account.Realized = -1500; q.ReportInsideCall = true;
+		Tick(q, 1);
+		Check(Count(q, "PG_Flat") == 1 && !Logged(q, "sent again"), "the first PG_Flat is not called a second one");
+		Check(ReferenceEquals(GetF(q, "pgFlatOrder"), q.Sent.Last()), "and the order reported inside the call is kept");
+		for (int i = 0; i < 90; i++) Tick(q, 1);
+		Check(Count(q, "PG_Flat") == 1 && !Logged(q, "PG_Flat was sent 60 s ago"), "a reported order raises no \"not reported\" alert");
+		q.DrvOrder(q.Sent.Last(), OrderState.Rejected, 0, now);
+		for (int i = 0; i < 12; i++) Tick(q, 1);
+		Check(Count(q, "PG_Flat") == 2 && Logged(q, "after PG_Flat Rejected: sent again"), "a real resend still says so");
+
+		cur = "flatten rejected inside the call, which returns nothing";
+		PropGuardShared.ResetForTests(); Clock(T0);
+		var qn = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");
+		qn.DailyLossStop = 1000; qn.DrvPosition(MarketPosition.Long, 1); qn.Account.Realized = -1500; qn.RejectInsideCall = true;
+		for (int i = 0; i < 91; i++) Tick(qn, 1);
+		Check(Count(qn, "PG_Flat") == 4, "the wait between rejected orders still applies (4 orders in 91 s, not one a second)");
+
 		cur = "hard flat time";
 		PropGuardShared.ResetForTests(); Clock(new DateTime(2026, 11, 25, 17, 4, 58));   // 12:04:58 ET
 		var h = Make<TestHost>("ACC", "MNQ", "MNQ DEC26");
@@ -343,6 +375,18 @@ public static class P
 		ok1.Account.Positions.Add(own);
 		Tick(ok1, 1); Tick(ok1, 1); Tick(ok1, 1);
 		Check(!Logged(ok1, "PROPGUARD HEDGE BREACH"), "an ordinary entry fill raises no alert");
+		// an opposite position that appears long after the entry (a manual trade)
+		for (int i = 0; i < 8; i++) Tick(ok1, 1);
+		var man = new Position { MarketPosition = MarketPosition.Short, Quantity = 1 }; man.Instrument.MasterInstrument.Name = "MES"; man.Instrument.FullName = "MES DEC26";
+		ok1.Account.Positions.Add(man);
+		Tick(ok1, 0.2);
+		Check(!Logged(ok1, "PROPGUARD HEDGE BREACH"), "a manual opposite trade: not judged on its first sighting");
+		for (int i = 0; i < 10; i++) Tick(ok1, 1);
+		Check(ok1.Lines.Count(l => l.StartsWith("LOG Alert TestHost PROPGUARD HEDGE BREACH: this instance is long 1 while account position MES DEC26 short 1")) == 1, "one Alert for the manual trade, not repeated");
+		Check(ok1.Sent.Count == 0, "and nothing is flattened");
+		ok1.Account.Positions.Remove(man); Tick(ok1, 1); Tick(ok1, 1);
+		ok1.Account.Positions.Add(man); Tick(ok1, 1); Tick(ok1, 1); Tick(ok1, 1);
+		Check(ok1.Lines.Count(l => l.StartsWith("LOG Alert TestHost PROPGUARD HEDGE BREACH")) == 2, "a new breach after the first one ended alerts again");
 
 	}
 

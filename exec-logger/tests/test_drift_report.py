@@ -45,6 +45,53 @@ class DriftTests(unittest.TestCase):
         self.assertIn("closing fill", problems[0])
         self.assertIn("still open", problems[1])
 
+    def test_position_closed_by_hand_does_not_shift_later_trades(self):
+        fills_file(self.dir, "alpha", [
+            "MNQ MAR26,Buy,1,21000.00,2026-02-02 10:00:00.000,e1,o1,Entry,L,0.35,Sim101,Alpha,S1",
+            "MNQ MAR26,Buy,1,21100.00,2026-02-03 10:00:00.000,e3,o3,Entry,L,0.35,Sim101,Alpha,S1",
+            "MNQ MAR26,Sell,1,21110.00,2026-02-03 10:30:00.000,e4,o4,Exit,T,0.35,Sim101,Alpha,S1"])
+        fills_file(self.dir, "manual", [
+            "MNQ MAR26,Sell,1,20990.00,2026-02-02 10:20:00.000,e2,o2,,Close,0.35,Sim101,,S1"])
+        trades, problems = D.load_trades(D.fill_files(self.dir))
+        self.assertEqual([(t["strategy"], t["entry_price"], t["exit_price"]) for t in trades], [("alpha", 21000.0, 20990.0), ("alpha", 21100.0, 21110.0)])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("closed by hand", problems[0])
+
+    def test_manual_trades_of_their_own_stay_manual(self):
+        fills_file(self.dir, "alpha", [
+            "MNQ MAR26,Buy,1,21000.00,2026-02-02 10:00:00.000,e1,o1,Entry,L,0.35,Sim101,Alpha,S1",
+            "MNQ MAR26,Sell,1,21010.00,2026-02-02 10:30:00.000,e4,o4,Exit,T,0.35,Sim101,Alpha,S1"])
+        fills_file(self.dir, "manual", [
+            "MES MAR26,SellShort,1,6000.00,2026-02-02 10:10:00.000,e2,o2,,M,0.35,Sim101,,S1",
+            "MES MAR26,BuyToCover,1,6001.00,2026-02-02 10:20:00.000,e3,o3,,M,0.35,Sim101,,S1",
+            "MNQ MAR26,Buy,1,21003.00,2026-02-02 10:12:00.000,e5,o5,,M,0.35,Sim101,,S1",
+            "MNQ MAR26,Sell,1,21004.00,2026-02-02 10:14:00.000,e6,o6,,M,0.35,Sim101,,S1"])
+        trades, problems = D.load_trades(D.fill_files(self.dir))
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted((t["strategy"], t["root"], t["entry_price"], t["exit_price"]) for t in trades),
+                         [("alpha", "MNQ", 21000.0, 21010.0), ("manual", "MES", 6000.0, 6001.0), ("manual", "MNQ", 21003.0, 21004.0)])
+
+    def test_manual_close_with_two_possible_owners(self):
+        for key, oid in (("alpha", "a"), ("beta", "b")):
+            fills_file(self.dir, key, ["MNQ MAR26,Buy,1,21000.00,2026-02-02 10:00:00.000,%s1,%s1,Entry,L,0.35,Sim101,X,S1" % (oid, oid)])
+        manual = "MNQ MAR26,Sell,%d,20990.00,2026-02-02 10:20:00.000,m1,m1,,Close,0.35,Sim101,,S1"
+        fills_file(self.dir, "manual", [manual % 2])                       # the whole account was flattened: both are closed
+        trades, _ = D.load_trades(D.fill_files(self.dir))
+        self.assertEqual(sorted((t["strategy"], t["qty"]) for t in trades), [("alpha", 1), ("beta", 1)])
+        fills_file(self.dir, "manual", [manual % 1])                       # one of two: not guessed
+        trades, problems = D.load_trades(D.fill_files(self.dir))
+        self.assertEqual(trades, [])
+        self.assertTrue(any("more than one strategy" in p for p in problems))
+
+    def test_close_larger_than_the_open_position_opens_nothing(self):
+        p = fills_file(self.dir, "beta", [
+            "MES MAR26,Buy,1,6000.00,2026-02-02 09:00:00.000,e1,o1,Entry,L,0.35,Sim101,Beta,S1",
+            "MES MAR26,Sell,2,6001.00,2026-02-02 10:00:00.000,e2,o2,Exit,X,0.70,Sim101,Beta,S1"])
+        trades, problems = D.pair_fills(D.read_fills(p))
+        self.assertEqual([t["qty"] for t in trades], [1])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("larger than the open position", problems[0])
+
     def test_match_slippage_and_missed_trades(self):
         live = [dict(strategy="s", root="MNQ", instrument="MNQ MAR26", side=1, qty=1, entry_time=dt.datetime(2026, 2, 2, 10, 0, 1), entry_price=21000.5,
                      exit_time=dt.datetime(2026, 2, 2, 11, 0), exit_price=21009.75),

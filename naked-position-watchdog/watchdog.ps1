@@ -72,7 +72,7 @@ $ArmFile  = Join-Path $CfgDir 'ARMED_FLATTEN'
 $Tz       = [TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId)
 
 function NowLocal { [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $Tz) }
-function Log([string]$m) { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  [{1}] {2}" -f (NowLocal), $Mode, $m) -Encoding UTF8; Write-Output $m }
+function Log([string]$m) { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  [{1}] {2}" -f (NowLocal), $Mode, $m) -Encoding UTF8; Write-Host $m }   # Write-Host: Write-Output would add the line to the result of the calling function
 
 function Send-Alert([string]$title, [string]$body) {
     if ($NoAlert) { Log "ALERT (not sent, -NoAlert): $title | $body"; return }
@@ -108,6 +108,9 @@ function Get-Strategies {
     return @{ list = $list }
 }
 function Get-Watched($list) { if ($Strategies.Count) { return $Strategies } return @($list | ForEach-Object { $_.name } | Select-Object -Unique) }
+# The product of an instrument name without the micro prefix: MNQ MAR26 and NQ MAR26 both give NQ MAR26. A strategy that trades MNQ with an
+# NQ data series can show either name in the strategy list.
+function Get-Product([string]$instrument) { return $instrument -replace '^M(?=(NQ|ES|YM|GC|CL|HG)\b)', '' }
 function Test-Up($s) { $s -and $s.enabled -and $s.state -eq 'Realtime' -and $s.account -eq $Account }
 function Get-Account {
     # $null = could not read. An unreadable account is NEVER treated as flat.
@@ -115,8 +118,9 @@ function Get-Account {
     if (-not $r -or $r.status -ne 'ok') { return $null }
     return ($r.accounts | Where-Object { $_.name -eq $Account } | Select-Object -First 1)
 }
+# Callers wrap this in @(): Windows PowerShell 5.1 gives a single returned object no .Count, so one position would read as none.
 function Get-Positions($a) { @($a.positions | Where-Object { $_ -and $_.instrument }) }
-function Test-Flat { $a = Get-Account; return ($null -ne $a -and (Get-Positions $a).Count -eq 0) }
+function Test-Flat { $a = Get-Account; return ($null -ne $a -and @(Get-Positions $a).Count -eq 0) }
 function Get-ConnState {
     # 'ok' only when the bridge answers, the named connection reads Connected and none is flagged as dropped.
     # Anything else is an unknown state: alert, never act.
@@ -146,7 +150,7 @@ function Invoke-Flatten([string]$instrument, [string]$why, [string]$setting) {
 if ($Mode -eq 'PreOpen') {
     $r = Get-Strategies
     if ($r.error) { Send-Alert 'Watchdog pre-open check FAILED' "Could not read strategy states: $($r.error)."; exit 2 }
-    $names = Get-Watched $r.list
+    $names = @(Get-Watched $r.list)
     $bad = @()
     foreach ($n in $names) {
         $s = $r.list | Where-Object { $_.name -eq $n } | Select-Object -First 1
@@ -161,7 +165,7 @@ if ($Mode -eq 'PreOpen') {
 if ($Mode -eq 'SessionEnd') {
     $a = Get-Account
     if ($null -eq $a) { Send-Alert 'Watchdog session-end check FAILED' "Could not read $Account positions before the close. Check by hand for a position whose strategy is off."; exit 2 }
-    $pos = Get-Positions $a
+    $pos = @(Get-Positions $a)
     if (-not $pos.Count) { Log "OK: $Account flat"; exit 0 }
     $r = Get-Strategies
     $acted = @(); $kept = @()
@@ -169,8 +173,10 @@ if ($Mode -eq 'SessionEnd') {
         $what = "$($p.instrument) $($p.marketPosition) $($p.quantity) @ $($p.avgPrice)"
         if ($r.error) { $off = @("strategy list unreadable: $($r.error)") }
         else {
-            $names = Get-Watched $r.list
+            $names = @(Get-Watched $r.list)
             $mine = @($r.list | Where-Object { $_.name -in $names -and $_.instrument -eq $p.instrument })
+            # Only without an exact match: a strategy that is listed under the related contract.
+            if (-not $mine.Count) { $mine = @($r.list | Where-Object { $_.name -in $names -and (Get-Product $_.instrument) -eq (Get-Product $p.instrument) }) }
             $off  = @($mine | Where-Object { -not (Test-Up $_) } | ForEach-Object { "$($_.name) ($(if ($_.enabled) {'enabled'} else {'OFF'}) $($_.state))" })
             if (-not $mine.Count) { $off = @("no watched strategy trades $($p.instrument)") }
         }
@@ -254,17 +260,20 @@ foreach ($i in @($naked.Keys)) {
         Set-Watch "noact:$i" "not acting: $conn" "Watchdog: unprotected $i, NOT ACTING" "$Account $i $($naked[$i]) has no stop for $age s, but NinjaTrader's state is unknown ($conn), so nothing was sent. Check by hand." ''
         continue
     }
+    # Not armed: say so once, and leave the position open to the flatten if ARMED_FLATTEN is created later.
+    $armed = Test-Armed $OnNaked
+    if (-not $armed -and $watch.ContainsKey("unarmed:$i")) { continue }
     $res = Invoke-Flatten $i "no working stop for $age s" $OnNaked
     Send-Alert "Watchdog backstop: unprotected $i -> $res" "$Account $i $($naked[$i]) had no working stop for $age s. Flatten: $res.$(if ($res -ne 'closed') { ' Close it by hand.' })"
-    $watch["backstop:$i"] = $nowUtc.ToString('o')
+    $watch["$(if ($armed) { 'backstop' } else { 'unarmed' }):$i"] = $nowUtc.ToString('o')
 }
-foreach ($k in @($watch.Keys | Where-Object { $_ -like 'backstop:*' -or $_ -like 'noact:*' })) { if (-not $naked.ContainsKey($k.Substring($k.IndexOf(':') + 1))) { $watch.Remove($k) } }
+foreach ($k in @($watch.Keys | Where-Object { $_ -like 'backstop:*' -or $_ -like 'unarmed:*' -or $_ -like 'noact:*' })) { if (-not $naked.ContainsKey($k.Substring($k.IndexOf(':') + 1))) { $watch.Remove($k) } }
 $watch['nakedSince'] = [pscustomobject]$since
 
 # 3. Optional: switch a watched strategy back on once the account is flat with no working orders (NinjaTrader's Flatten
 #    switches off every strategy on the account). One per run, at most once per strategy per 10 minutes, never while the
 #    state is unknown. A file PAUSE_REENABLE next to the config turns this off (for a deliberate switch-off).
-$flatNow = (Get-Positions $a).Count -eq 0 -and -not @($a.workingOrders | Where-Object { $_ -and $_.instrument }).Count
+$flatNow = @(Get-Positions $a).Count -eq 0 -and -not @($a.workingOrders | Where-Object { $_ -and $_.instrument }).Count
 if ($Reenable -and -not $r.error -and $flatNow -and -not (Test-Path (Join-Path $CfgDir 'PAUSE_REENABLE'))) {
     foreach ($n in (Get-Watched $r.list)) {
         $s = $r.list | Where-Object { $_.name -eq $n } | Select-Object -First 1

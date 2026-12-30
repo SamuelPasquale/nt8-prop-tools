@@ -1,7 +1,9 @@
 <#
   Tests for watchdog.ps1 against a FAKE bridge (a background job that answers request files from a scenario).
   No NinjaTrader, no orders. Run: pwsh -NoProfile -File tests/Test-Watchdog.ps1   (PowerShell 7; exit code 1 on any failure)
+  The test itself needs PowerShell 7. -Shell powershell runs watchdog.ps1 under Windows PowerShell 5.1, which Task Scheduler uses.
 #>
+param([ValidateSet('pwsh', 'powershell')][string]$Shell = 'pwsh')
 $ErrorActionPreference = 'Stop'
 $Script = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog.ps1'
 $Root   = Join-Path ([IO.Path]::GetTempPath()) ('wdtest_' + [Guid]::NewGuid().ToString('N'))
@@ -51,9 +53,9 @@ function Set-Scenario([hashtable]$s) {
     $base | ConvertTo-Json -Depth 6 | Set-Content $ScenarioFile
 }
 function Run([string]$dir, [string]$mode, [switch]$NoAction) {
-    $a = @('-NoProfile', '-File', $Script, '-Mode', $mode, '-Config', (Join-Path $dir 'watchdog.config.json'), '-NoAlert')
+    $a = @('-NoProfile') + $(if ($Shell -eq 'powershell') { @('-ExecutionPolicy', 'Bypass') } else { @() }) + @('-File', $Script, '-Mode', $mode, '-Config', (Join-Path $dir 'watchdog.config.json'), '-NoAlert')
     if ($NoAction) { $a += '-NoAction' }
-    $out = & pwsh @a 2>&1 | Out-String
+    $out = & $Shell @a 2>&1 | Out-String
     return @{ code = $LASTEXITCODE; out = $out }
 }
 function LogOf([string]$dir) { $p = Join-Path $dir 'watchdog.log'; if (Test-Path $p) { Get-Content $p -Raw } else { '' } }
@@ -97,6 +99,13 @@ try {
     $d = New-Case @{ onNaked = 'flatten' } @{ positions = $long }
     $null = Run $d 'Watch'; Age-Naked $d 'MNQ MAR26' 200; $null = Run $d 'Watch'
     Check ((LogOf $d) -match 'NOT ARMED: would flatten Sim101 MNQ MAR26' -and -not (Sent 'flatten')) 'flatten configured but no ARMED_FLATTEN file: no order request'
+    $null = Run $d 'Watch'
+    Check (([regex]::Matches((LogOf $d), 'ALERT .*backstop: unprotected MNQ MAR26 -> not armed')).Count -eq 1) 'not armed: one alert, not repeated'
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed later'
+    $null = Run $d 'Watch'
+    Check ((Sent 'flatten') -and (LogOf $d) -match 'ALERT .*backstop: unprotected MNQ MAR26 -> closed \|') 'armed while the position is already past the limit: flattened on the next run'
+    $last = @((LogOf $d) -split "`n" | Where-Object { $_ -match 'ALERT .*backstop' })[-1]
+    Check ($last -match 'closed' -and $last -notmatch 'by hand') 'a flatten that worked does not ask for a close by hand'
 
     # 6. armed: one flatten request for that instrument and account, then not again
     $d = New-Case @{ onNaked = 'flatten' } @{ positions = $long; flattenWorks = $false }
@@ -140,6 +149,17 @@ try {
     $d = New-Case @{} @{ positions = $long; workingOrders = $stop }
     Check ((Run $d 'SessionEnd').code -eq 0 -and (LogOf $d) -match 'left to them') 'SessionEnd: a position whose strategy is running is left alone'
 
+    $nq = @(@{ name = 'Alpha'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'NQ MAR26' }, @{ name = 'Beta'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'MES MAR26' })
+    $d = New-Case @{ onSessionEnd = 'flatten' } @{ strategies = $nq; positions = $long; workingOrders = $stop }
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed'
+    Check ((Run $d 'SessionEnd').code -eq 0 -and -not (Sent 'flatten')) 'SessionEnd: the owner is found when the strategy list shows NQ for an MNQ strategy'
+
+    $two = @(@{ name = 'Alpha'; enabled = $true; state = 'Realtime'; account = 'Sim101'; instrument = 'NQ MAR26' }, @{ name = 'Beta'; enabled = $false; state = 'Terminated'; account = 'Sim101'; instrument = 'MNQ MAR26' })
+    $nqLong = @(@{ instrument = 'NQ MAR26'; marketPosition = 'Long'; quantity = 1; avgPrice = 21000.25 })
+    $d = New-Case @{ onSessionEnd = 'flatten' } @{ strategies = $two; positions = $nqLong }
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed'
+    Check ((Run $d 'SessionEnd').code -eq 0 -and -not (Sent 'flatten')) 'SessionEnd: a stopped MNQ strategy does not close the NQ position of a running NQ strategy'
+
     # 11. re-enable when flat (opt-in): off for long enough, account flat -> one enable request
     $d = New-Case @{ reenableWhenFlat = $true; reenableAfterSeconds = 0 } @{ strategies = $down }
     $null = Run $d 'Watch'; $null = Run $d 'Watch'
@@ -152,5 +172,5 @@ finally {
     Stop-Job $job; Remove-Job $job -Force
     try { Remove-Item $Root -Recurse -Force } catch { }
 }
-Write-Host ("{0} {1}/{2} watchdog checks" -f $(if ($script:fails) { 'FAIL' } else { 'PASS' }), ($script:checks - $script:fails), $script:checks)
+Write-Host ("{0} {1}/{2} watchdog checks ($Shell)" -f $(if ($script:fails) { 'FAIL' } else { 'PASS' }), ($script:checks - $script:fails), $script:checks)
 exit $(if ($script:fails) { 1 } else { 0 })

@@ -25,7 +25,8 @@ Instrument,Action,Quantity,Price,Time,ID,Order ID,E/X,Name,Commission,Account di
 MNQ MAR26,Buy,1,20990.25,2026-02-03 10:00:01.250,e2a,o2a,Entry,SMA,0.35,Sim101,GuardedSmaCross,S1
 ```
 
-The first eleven columns match NinjaTrader's own Executions grid export. Executions that do not belong to a strategy, such as orders placed or
+The first eleven columns match NinjaTrader's own Executions grid export. The `E/X` column is left blank when NinjaTrader does not say whether a
+fill is an entry or an exit, and the drift report uses the `Action` column instead. Executions that do not belong to a strategy, such as orders placed or
 closed by hand, are saved to `manual_<account>_execlog.csv`.
 
 ### Reliability
@@ -54,6 +55,8 @@ closed by hand, are saved to `manual_<account>_execlog.csv`.
 
    Repeat the `account=` line for additional accounts. Changes are applied within 30 seconds without a restart.
 4. Check the Output window (**New > NinjaScript Output**) for a line starting `ExecLogger 1.3:`.
+
+To remove the logger, delete the file, compile and restart NinjaTrader. Until the restart, the copy already in memory continues to log.
 
 ### Test drill
 
@@ -115,7 +118,8 @@ The full example is in [`examples/drift_example.md`](examples/drift_example.md).
 ### How it matches trades
 
 Fills are combined per order and then paired first-in first-out into round trips for each strategy and instrument root. A close without an open,
-or a position still open at the end of the log, is reported and excluded from the comparison. Each live trade is matched to the backtest trade
+or a position still open at the end of the log, is reported and excluded from the comparison. When a position was closed by hand or by an account
+flatten, the manual fill is used as the strategy's exit and listed under "Log problems". Each live trade is matched to the backtest trade
 with the nearest entry time within the tolerance and the same strategy, root and side. Backtest trades outside of the period covered by the live
 log are ignored.
 
@@ -127,8 +131,8 @@ The report does not test for statistical significance, and differences over a fe
 bash tests/run.sh
 ```
 
-Includes five unit tests of the report on synthetic fills, and 16 checks of the logger's file writer (crash safety, duplicates and header
-changes) against a stub of the NinjaTrader API. Requires Python 3 and a .NET 8 SDK. These tests do not compile the add-on in NinjaTrader, so
-compile it there and complete the drill above.
+Includes nine unit tests of the report on synthetic fills, and 16 checks of the logger's file writer (crash safety, duplicates and header
+changes) against a stub of the NinjaTrader API. Requires Python 3 and a .NET 8 SDK. These tests do not run in NinjaTrader. The
+drill above was completed inside NinjaTrader 8.1.9.1 on December 30, 2026.
 
 Released under the MIT License with no warranty. Not trading advice.

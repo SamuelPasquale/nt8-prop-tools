@@ -20,6 +20,8 @@ Inputs
 What it does
   1. Reads every fill, merges partial fills of one order, and pairs fills first-in first-out into round-trip trades
      per strategy and instrument root. A close without an open, or a position still open at the end, is reported, not guessed.
+     When a strategy's position was closed outside of it (by hand, or by an account flatten), that fill is in the "manual" file.
+     It is taken as the strategy's exit and reported, so that the later trades are still paired correctly.
   2. Matches each live trade to the nearest unmatched backtest trade of the same strategy, root and side whose entry time is
      within the tolerance.
   3. Reports matched, live-only (the account traded, the backtest did not) and backtest-only (a missed trade) counts, entry and
@@ -119,6 +121,45 @@ def merge_partials(fills):
     return out
 
 
+def assign_manual_closes(per):
+    """Move fills of the "manual" files that closed a strategy's position to that strategy. per: (strategy, account) -> fills.
+    -> problems. A manual fill first closes the account's manual position in the same root, then the position of the only strategy
+    that is on the other side. With several such strategies it is only shared out when it closes all of them exactly."""
+    problems = []
+    for account in sorted(a for k, a in per if k == "manual"):
+        net, kept = defaultdict(int), []                       # (strategy, root) -> signed open quantity
+        fills = [f for (k, a), v in per.items() if a == account for f in merge_partials(sorted(v, key=lambda f: (f["time"], f["line"])))]
+        for f in sorted(fills, key=lambda f: (f["time"], f["line"])):
+            key, q = (f["strategy"], f["root"]), f["sign"] * f["qty"]
+            if f["strategy"] != "manual":
+                net[key] += q
+                if not f["opens"] and net[key] * q > 0:        # a close never turns the position around
+                    net[key] = 0
+                continue
+            own = min(f["qty"], abs(net[key])) if net[key] * q < 0 else 0
+            rest = f["qty"] - own
+            owners = {k[0]: abs(v) for k, v in net.items() if k[1] == f["root"] and k[0] != "manual" and v * q < 0}
+            if rest and len(owners) > 1 and sum(owners.values()) != rest:
+                problems.append("%s line %d: a manual fill (%s %d %s) can belong to more than one strategy (%s); not assigned" % (
+                    f["file"], f["line"], "buy" if f["sign"] > 0 else "sell", rest, f["instrument"], ", ".join(sorted(owners))))
+                owners = {}
+            cpu = f["commission"] / f["qty"] if f["qty"] else 0.0
+            for name in sorted(owners):
+                n = min(rest, owners[name])
+                if not n:
+                    continue
+                per[(name, account)].append(dict(f, strategy=name, qty=n, opens=False, commission=cpu * n))
+                net[(name, f["root"])] += f["sign"] * n
+                rest -= n
+                problems.append("%s line %d: position of %s closed by hand or by an account flatten (%s %d %s at %s); used as its exit" % (
+                    f["file"], f["line"], name, "buy" if f["sign"] > 0 else "sell", n, f["instrument"], fmt_t(f["time"])))
+            if own + rest:
+                kept.append(dict(f, qty=own + rest, commission=cpu * (own + rest)))
+                net[key] += f["sign"] * (own + rest)
+        per[("manual", account)] = kept
+    return problems
+
+
 def pair_fills(fills):
     """First-in first-out round trips per instrument root. -> (trades, problems)."""
     fills = merge_partials(sorted(fills, key=lambda f: (f["time"], f["line"])))
@@ -141,7 +182,10 @@ def pair_fills(fills):
             q -= (1 if q > 0 else -1) * n
             if lot["q"] == 0:
                 book.popleft()
-        if q:
+        if q and not f["opens"] and f["strategy"] != "manual":
+            problems.append("%s line %d: a closing fill (%s %d %s) is larger than the open position in the log; %d ignored" % (
+                f["file"], f["line"], "buy" if f["sign"] > 0 else "sell", f["qty"], f["instrument"], abs(q)))
+        elif q:
             book.append(dict(q=q, price=f["price"], time=f["time"], cpu=cpu))
     for root, book in lots.items():
         for lot in book:
@@ -265,6 +309,24 @@ def build_report(live_trades, back_trades, problems, name_map, tolerance, specs)
     return "\n".join(lines + detail) + "\n"
 
 
+def fill_files(path):
+    if os.path.isfile(path):
+        return [path]
+    return sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith(".csv") and "_execlog" in f)
+
+
+def load_trades(files):
+    """-> (round trips, problems) of all files together."""
+    per = defaultdict(list)
+    for f in files:
+        for x in read_fills(f):
+            per[(x["strategy"], x["account"])].append(x)
+    live, problems = [], assign_manual_closes(per)
+    for k in sorted(per):
+        t, p = pair_fills(per[k]); live += t; problems += p
+    return live, problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Compare ExecLogger fills with a backtest trade list.")
     ap.add_argument("--fills", required=True)
@@ -283,16 +345,10 @@ def main(argv=None):
         k, v = kv.split("=", 1); specs[k.upper()] = (specs.get(k.upper(), (1.0, 0))[0], float(v))
     name_map = dict(kv.split("=", 1) for kv in a.map)
     path = os.path.expanduser(a.fills)
-    files = [path] if os.path.isfile(path) else sorted(os.path.join(path, f) for f in os.listdir(path) if f.lower().endswith(".csv") and "_execlog" in f)
+    files = fill_files(path)
     if not files:
         raise SystemExit("no *_execlog.csv files in %s" % path)
-    per = defaultdict(list)
-    for f in files:
-        for x in read_fills(f):
-            per[(x["strategy"], x["account"])].append(x)
-    live, problems = [], []
-    for k in sorted(per):
-        t, p = pair_fills(per[k]); live += t; problems += p
+    live, problems = load_trades(files)
     report = build_report(live, read_backtest(os.path.expanduser(a.backtest), a.shift), problems, name_map, a.tolerance, specs)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:

@@ -24,3 +24,10 @@ jobs:
       - name: Naked-Position Watchdog
         shell: pwsh
         run: ./naked-position-watchdog/tests/Test-Watchdog.ps1
+  watchdog-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Naked-Position Watchdog under Windows PowerShell 5.1
+        shell: pwsh
+        run: ./naked-position-watchdog/tests/Test-Watchdog.ps1 -Shell powershell

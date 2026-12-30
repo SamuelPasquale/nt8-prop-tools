@@ -23,20 +23,22 @@ NinjaTrader does not check for any of these across strategies.
 
 ## Status
 
-| | Checked how | Result |
-|---|---|---|
-| Prop Risk Guard | 165 behavior checks and 50 settings-file checks against a NinjaTrader stub; 37 checks of the settings helper | pass in CI |
-| Exec Logger | 16 writer checks (crash safety, de-duplication, file rollover) against a stub | pass in CI |
-| Drift Report | 5 unit tests on synthetic fills | pass in CI |
-| Watchdog | 21 scenario checks against a fake bridge folder | pass in CI |
-| All C# files | Built once by hand against the assemblies of a NinjaTrader 8.1.9.1 installation, with the compiler settings of NinjaTrader's own project file (2026-12-28) | 0 errors, 0 warnings |
+The risk guard, logger and watchdog were run through their drills inside NinjaTrader 8.1.9.1 on December 30, 2026, on the Sim101 simulation
+account with live data. The drills found seven problems that the tests outside of NinjaTrader had missed, and all of them have been fixed.
 
-**Please read before use.** NinjaTrader cannot run in CI, so the C# code is type-checked and tested against a small stub of the NinjaTrader
-API (`tests/NtStub.cs`). It has also been compiled once against the real NinjaTrader 8.1.9.1 assemblies, outside of the application, with no
-errors or warnings. This confirms that the code matches the real API but not how it behaves at runtime. This version has not been loaded in
-NinjaTrader or run through its drills on a simulation account. The guard logic comes from code that has run on a NinjaTrader 8 simulation
-account and has since been renamed and generalized. Compile it in your own NinjaTrader and complete the drill in each README on a simulation
-account before using it on any account that matters.
+| | Inside NinjaTrader | Automated tests |
+|---|---|---|
+| Prop Risk Guard | Flatten, hedge guard, contract limit, account whitelist, settings file, closing time and daily loss stop all worked | 178 behavior checks, 50 settings-file checks and 37 checks of the settings helper |
+| Exec Logger | Logged manual and strategy fills correctly, with no duplicates after a reload | 16 file writer checks |
+| Watchdog | Alerts, armed flatten, session end, re-enable and the scheduled task all worked | 26 scenario checks on PowerShell 7 and Windows PowerShell 5.1 |
+| Drift Report | Read the real log from the drills, compared to a constructed trade list | 9 unit tests |
+
+- **Fixes checked again in NinjaTrader:** Four of the seven were tested again the same day, including the daily loss stop on the corrected version.
+- **Fixes checked by automated tests only:** The drift report's handling of positions closed by hand, the `LIMITS DISAGREE` alert, and the
+  watchdog's session-end check for strategies that use both NQ and MNQ.
+
+NinjaTrader cannot run in CI, so the automated tests use a small stub of its API (`tests/NtStub.cs`). The drills were done on one PC and one
+simulation account, so please complete the drill in each README on your own simulation account before using the tools on any account that matters.
 
 ## Requirements
 
