@@ -64,7 +64,7 @@ namespace NinjaTrader.NinjaScript.Strategies
 		private Order pgFlatOrder;                                  // the PG_Flat order as reported in PgOnOrder (null from the send until its first report)
 		private bool pgFlatUnseenLogged;
 		private DateTime pgFlatSentEt = DateTime.MinValue;       // time of the PG_Flat send, then of its fill / cancel / reject
-		private int pgBreachSide; private DateTime pgBreachAt = DateTime.MinValue;   // entry fill waiting for the hedge breach check
+		private DateTime pgBreachSince = DateTime.MinValue; private bool pgBreachTold;   // hedge breach: first check that saw it, and whether it was alerted
 		private int pgFlatRejects;
 		private DateTime pgSoftDay = DateTime.MinValue, pgCapDay = DateTime.MinValue, pgEntryFillDay = DateTime.MinValue, pgSkipLogDay = DateTime.MinValue;
 		private string pgSkipLogged = "";
@@ -300,10 +300,13 @@ namespace NinjaTrader.NinjaScript.Strategies
 					+ inst + " and close by hand whatever the account still holds. Do not flatten by hand while the instance is enabled: if the account shows the position again, the block sends PG_Flat itself.", LogLevel.Alert);
 				return;
 			}
-			if (!PgFlattenPosition("PG_Flat")) return;
-			if (pgFlattenSent) Print(Name + " PROPGUARD BLOCK " + et.ToString("yyyy-MM-dd HH:mm:ss") + " ET: still " + Positions[0].MarketPosition + " " + Positions[0].Quantity
-				+ " after PG_Flat " + pgFlatOrder.OrderState + ": sent again");
+			// NinjaTrader can report the new order (PgOnOrder) inside the call below, before it returns. So the state is set first, and put
+			// back when no order went out.
+			bool again = pgFlattenSent, unseen = pgFlatUnseenLogged; Order last = pgFlatOrder; DateTime lastEt = pgFlatSentEt;
 			pgFlattenSent = true; pgFlatSentEt = et; pgFlatOrder = null; pgFlatUnseenLogged = false;
+			if (!PgFlattenPosition("PG_Flat")) { pgFlattenSent = again; pgFlatSentEt = lastEt; pgFlatOrder = last; pgFlatUnseenLogged = unseen; return; }
+			if (again) Print(Name + " PROPGUARD BLOCK " + et.ToString("yyyy-MM-dd HH:mm:ss") + " ET: still " + Positions[0].MarketPosition + " " + Positions[0].Quantity
+				+ " after PG_Flat " + (last == null ? "" : last.OrderState.ToString()) + ": sent again");
 		}
 
 		// ---- checks run on every primary bar and about once a second in realtime ----
@@ -478,7 +481,6 @@ namespace NinjaTrader.NinjaScript.Strategies
 				if (State == State.Realtime && Account != null)
 				{
 					PropGuardShared.HedgeEntryFilled(Account.Name, PgFamily(), pgId, Name, order.OrderAction == OrderAction.Buy ? 1 : -1, DateTime.UtcNow);
-					if (PgHedgeEff() && pgBreachSide == 0) { pgBreachSide = order.OrderAction == OrderAction.Buy ? 1 : -1; pgBreachAt = Core.Globals.Now; }   // checked in PgHedgeSync
 				}
 			}
 			if (order.OrderState == OrderState.Rejected)
@@ -583,17 +585,19 @@ namespace NinjaTrader.NinjaScript.Strategies
 			DateTime now = DateTime.UtcNow;
 			PropGuardShared.HedgeSetPosition(Account.Name, fam, pgId, Name, PgOwnSide(), now);
 			if (!PgHedgeEff()) return;
-			// An entry of this instance filled at least a second ago (so the position objects have settled): if the family now holds
-			// both sides on the account, the guard was beaten (a resting entry filled before its cancel, or two fills in the same
-			// moment). Alert; nothing is flattened by this check.
-			if (pgBreachSide != 0 && (Core.Globals.Now - pgBreachAt).TotalSeconds >= 1.0)
+			// While this instance is in a position: if the family holds both sides on the account, the guard was beaten (a resting
+			// entry filled before its cancel, two fills in the same moment, or a manual trade). It must last a second, because the
+			// position objects can lag a fill. One Alert per breach; nothing is flattened by this check.
+			int bs = PgOwnSide();
+			string opp = bs == 0 ? null : PropGuardShared.HedgeOpposite(Account.Name, fam, pgId, bs, now) ?? PgAccountOpposite(bs);
+			if (opp == null) { pgBreachSince = DateTime.MinValue; pgBreachTold = false; }
+			else if (!pgBreachTold)
 			{
-				int bs = pgBreachSide; pgBreachSide = 0;
-				if (PgOwnSide() == bs)
+				if (pgBreachSince == DateTime.MinValue) pgBreachSince = Core.Globals.Now;
+				else if ((Core.Globals.Now - pgBreachSince).TotalSeconds >= 1.0)
 				{
-					string opp = PropGuardShared.HedgeOpposite(Account.Name, fam, pgId, bs, now);
-					if (opp == null) opp = PgAccountOpposite(bs);
-					if (opp != null) PgNote("PROPGUARD HEDGE BREACH: this instance is " + (bs > 0 ? "long" : "short") + " " + Positions[0].Quantity + " while " + opp + " is open in family " + fam
+					pgBreachTold = true;
+					PgNote("PROPGUARD HEDGE BREACH: this instance is " + (bs > 0 ? "long" : "short") + " " + Positions[0].Quantity + " while " + opp + " is open in family " + fam
 						+ " on " + Account.Name + ". Nothing is flattened automatically: close one side by hand if the account's rules require it.", LogLevel.Alert);
 				}
 			}

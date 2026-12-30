@@ -72,7 +72,7 @@ $ArmFile  = Join-Path $CfgDir 'ARMED_FLATTEN'
 $Tz       = [TimeZoneInfo]::FindSystemTimeZoneById($TimeZoneId)
 
 function NowLocal { [TimeZoneInfo]::ConvertTimeFromUtc([DateTime]::UtcNow, $Tz) }
-function Log([string]$m) { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  [{1}] {2}" -f (NowLocal), $Mode, $m) -Encoding UTF8; Write-Output $m }
+function Log([string]$m) { Add-Content -Path $LogFile -Value ("{0:yyyy-MM-dd HH:mm:ss}  [{1}] {2}" -f (NowLocal), $Mode, $m) -Encoding UTF8; Write-Host $m }   # Write-Host: Write-Output would add the line to the result of the calling function
 
 function Send-Alert([string]$title, [string]$body) {
     if ($NoAlert) { Log "ALERT (not sent, -NoAlert): $title | $body"; return }
@@ -255,11 +255,14 @@ foreach ($i in @($naked.Keys)) {
         Set-Watch "noact:$i" "not acting: $conn" "Watchdog: unprotected $i, NOT ACTING" "$Account $i $($naked[$i]) has no stop for $age s, but NinjaTrader's state is unknown ($conn), so nothing was sent. Check by hand." ''
         continue
     }
+    # Not armed: say so once, and leave the position open to the flatten if ARMED_FLATTEN is created later.
+    $armed = Test-Armed $OnNaked
+    if (-not $armed -and $watch.ContainsKey("unarmed:$i")) { continue }
     $res = Invoke-Flatten $i "no working stop for $age s" $OnNaked
     Send-Alert "Watchdog backstop: unprotected $i -> $res" "$Account $i $($naked[$i]) had no working stop for $age s. Flatten: $res.$(if ($res -ne 'closed') { ' Close it by hand.' })"
-    $watch["backstop:$i"] = $nowUtc.ToString('o')
+    $watch["$(if ($armed) { 'backstop' } else { 'unarmed' }):$i"] = $nowUtc.ToString('o')
 }
-foreach ($k in @($watch.Keys | Where-Object { $_ -like 'backstop:*' -or $_ -like 'noact:*' })) { if (-not $naked.ContainsKey($k.Substring($k.IndexOf(':') + 1))) { $watch.Remove($k) } }
+foreach ($k in @($watch.Keys | Where-Object { $_ -like 'backstop:*' -or $_ -like 'unarmed:*' -or $_ -like 'noact:*' })) { if (-not $naked.ContainsKey($k.Substring($k.IndexOf(':') + 1))) { $watch.Remove($k) } }
 $watch['nakedSince'] = [pscustomobject]$since
 
 # 3. Optional: switch a watched strategy back on once the account is flat with no working orders (NinjaTrader's Flatten

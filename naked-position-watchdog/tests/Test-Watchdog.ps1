@@ -99,6 +99,13 @@ try {
     $d = New-Case @{ onNaked = 'flatten' } @{ positions = $long }
     $null = Run $d 'Watch'; Age-Naked $d 'MNQ MAR26' 200; $null = Run $d 'Watch'
     Check ((LogOf $d) -match 'NOT ARMED: would flatten Sim101 MNQ MAR26' -and -not (Sent 'flatten')) 'flatten configured but no ARMED_FLATTEN file: no order request'
+    $null = Run $d 'Watch'
+    Check (([regex]::Matches((LogOf $d), 'ALERT .*backstop: unprotected MNQ MAR26 -> not armed')).Count -eq 1) 'not armed: one alert, not repeated'
+    Set-Content (Join-Path $d 'ARMED_FLATTEN') 'armed later'
+    $null = Run $d 'Watch'
+    Check ((Sent 'flatten') -and (LogOf $d) -match 'ALERT .*backstop: unprotected MNQ MAR26 -> closed \|') 'armed while the position is already past the limit: flattened on the next run'
+    $last = @((LogOf $d) -split "`n" | Where-Object { $_ -match 'ALERT .*backstop' })[-1]
+    Check ($last -match 'closed' -and $last -notmatch 'by hand') 'a flatten that worked does not ask for a close by hand'
 
     # 6. armed: one flatten request for that instrument and account, then not again
     $d = New-Case @{ onNaked = 'flatten' } @{ positions = $long; flattenWorks = $false }
