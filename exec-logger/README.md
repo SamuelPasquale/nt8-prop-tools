@@ -1,16 +1,16 @@
 # Exec Logger + Drift Report
 
-Two tools for comparing live trades to the backtest of the same strategy.
+Two tools for reconciling live trades with the backtest of the same strategy.
 
-- **Exec Logger** is a NinjaTrader 8 add-on that saves every execution on the selected accounts to a CSV file, with one file per strategy. It
+- **Exec Logger** is a NinjaTrader 8 add-on that records every execution on the selected accounts to a CSV file, with one file per strategy. It
   is read-only and does not affect trading.
 - **Drift Report** is a Python script that pairs the fills into round-trip trades, matches them to a backtest trade list, and reports missed
   trades, extra trades and slippage in ticks.
 
 ## The problem
 
-Live results usually differ from the backtest for one of three reasons: the strategy misses trades the backtest took (it was switched off, the
-data was delayed, or a filter behaved differently in realtime), it takes trades the backtest did not, or it gets worse prices than the backtest
+Live results usually diverge from the backtest for one of three reasons: the strategy misses trades the backtest took (it was switched off, the
+data was delayed, or a filter behaved differently in realtime), it takes trades the backtest did not, or its fills are worse than the backtest
 assumed. NinjaTrader's Executions grid contains the raw fills, but it does not save them to a permanent file per strategy, can lose history,
 and has to be compared to the backtest manually.
 
@@ -109,7 +109,7 @@ The full example is in [`examples/drift_example.md`](examples/drift_example.md).
 ### How to read it
 
 - **Backtest only:** Trades the strategy should have taken and did not. These should be reviewed first.
-- **Live only:** The live strategy acted on something the backtest did not include, such as a different data feed, realtime-only code, or a manual
+- **Live only:** The live strategy acted on an input the backtest did not include, such as a different data feed, realtime-only code, or a manual
   trade attributed to the strategy.
 - **Slippage:** Positive when the live fill was worse than the backtest price. A stable average should be added to the backtest as a cost. An
   increasing average indicates a problem.
