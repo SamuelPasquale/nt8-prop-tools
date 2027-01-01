@@ -1,20 +1,20 @@
 # Prop Risk Guard
 
-A base class for NinjaTrader 8 strategies that applies one shared set of account-level limits to every strategy on the account. Integration requires
+A base class for NinjaTrader 8 strategies that enforces one shared set of account-level limits across every guarded strategy on the account. Integration requires
 deriving the strategy from `PropGuardStrategy` instead of `Strategy` and adding five calls.
 
 ## The problem
 
-NinjaTrader runs each strategy separately, while a prop firm evaluates the account as a whole. Strategies that each work as designed can still
-break the firm's rules together:
+NinjaTrader manages each strategy independently, while a prop firm evaluates the account as a whole. Strategies that each operate as designed can
+still breach the firm's limits collectively:
 
 - Strategy A is long MNQ while strategy B sells ES. Many firms treat this as hedging and close the account.
 - Each strategy is within its own size, but the combined position exceeds the firm's contract limit.
-- One strategy has a large loss, and the others continue trading until the account exceeds the daily loss limit.
+- One strategy incurs a large loss, and the others continue trading until the account exceeds the daily loss limit.
 - A strategy holds a position past the firm's required flat time, or opens one on a half day with an early close.
 - The data feed stalls, and a strategy acts on a bar that is several minutes old.
 
-Prop Risk Guard shares information between all guarded strategies on an account and checks for each of these conditions before an entry is sent.
+Prop Risk Guard shares state between all guarded strategies on an account and evaluates each of these conditions before an entry is submitted.
 
 ## What it does
 
@@ -147,7 +147,7 @@ With `UseSettingsFile = true`, each strategy reads
   states the line and the reason.
 - Every edit must raise `version` and keep the `end =` line, so that a partially saved file is not applied.
 
-Edits should be made with the helper script, which applies the same rules as the strategy and replaces the file in one step:
+Edits should be made with the helper script, which applies the same validation as the strategy and replaces the file in one step:
 
 ```bash
 python3 tools/propguard_settings_edit.py check

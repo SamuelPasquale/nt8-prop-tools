@@ -1,6 +1,6 @@
 # Naked-Position Watchdog
 
-A scheduled PowerShell script that runs **outside** of NinjaTrader and checks for conditions a strategy cannot detect on its own, such as an open
+A scheduled PowerShell script that runs **outside** of NinjaTrader and monitors for conditions a strategy cannot detect on its own, such as an open
 position without a working stop.
 
 ## The problem
@@ -13,7 +13,7 @@ A stop order only protects a position while the strategy is running and the orde
    or a NinjaTrader restart. There is no notification, and the only sign is a day without trades.
 3. **Position open into the close,** when the strategy that would have exited it is no longer running.
 
-In each case the strategy itself has stopped, so the check has to run separately.
+In each case the strategy itself has stopped, so the check must run as an independent process.
 
 ## What it does
 
@@ -127,7 +127,7 @@ pwsh -NoProfile -File tests/Test-Watchdog.ps1
 ```
 
 Includes 26 scenario checks against a fake bridge folder, covering one alert per change, no action on an unknown state, no flatten unless armed, the
-armed flatten, session end, and the re-enable rules. These run in CI on PowerShell 7 and Windows PowerShell 5.1 and do not test a real NinjaTrader or the
+armed flatten, session end, and the re-enable conditions. These run in CI on PowerShell 7 and Windows PowerShell 5.1 and do not test a real NinjaTrader or the
 real bridge. The drill above was completed with both on December 30, 2026.
 
 ## Limits
