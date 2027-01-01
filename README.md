@@ -1,10 +1,10 @@
 # nt8-prop-tools
 
-NinjaTrader is a trading platform that can run automated strategies. It runs each strategy separately, while a prop firm applies its rules
-to the account as a whole. Several strategies can therefore break a rule together, even when each one works as designed.
+NinjaTrader is a trading platform that supports automated strategies. It manages each strategy independently, while a prop firm enforces its
+limits on the account as a whole. Several strategies can therefore breach a limit collectively, even when each one operates as designed.
 
-This repository contains three open source tools for NinjaTrader 8 that address this and two related problems. They apply shared limits to a
-group of strategies, compare live trades with the backtest, and send an alert when a position is left open without a stop order.
+This repository contains three open source tools for NinjaTrader 8 that address this and two related problems. They enforce shared limits across a
+group of strategies, compare live execution with the backtest, and send an alert when a position is left open without a stop order.
 
 | Tool | What it does | What it is |
 |---|---|---|
